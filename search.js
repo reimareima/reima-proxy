@@ -293,7 +293,10 @@ async function search(body, FEEDS, apiKey) {
   }
   scored.sort((a, b) => b.score - a.score);
   const good = scored.filter(p => p.score >= 6);
-  const results = (good.length ? good : scored.filter(p => p.score >= 3).slice(0, 6)).slice(0, 12)
+  // Close matches first; when there are only a few, the next best (same kind
+  // of piece, a bit different) fill up the list so there is something to browse
+  const fill = scored.filter(p => p.score < 6 && p.score >= (good.length ? 4 : 3));
+  const results = good.concat(fill.slice(0, Math.max(0, (good.length ? 8 : 6) - good.length))).slice(0, 12)
     .map(p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice > p.price ? p.oldPrice : 0, image: p.image, image2: p.image2, link: p.link, score: p.score }));
   const out = { query, source: source && { title: source.title, host: source.host, image: source.image }, results, weak: !good.length };
   if (body && body.debug) out.debug = { queries: q.queries, group: q.group, scored: scored.map(p => [p.shop, p.title.slice(0, 50), p.price, p.lex, p.score]) };

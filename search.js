@@ -234,6 +234,7 @@ Answer only with JSON:
  "colour": "main colour in German or empty",
  "price": "typical price range for the look in euros like \\"400–900 €\\" or empty",
  "maxPrice": null or the shopper's own budget limit in euros as a number,
+ "minPrice": null or the shopper's own lower price limit in euros as a number (e.g. "über 2000 €", "ab 500 €", "nicht unter 1000"),
  "summary": "one short German sentence: what we are looking for, e.g. \\"Ein weißes Bouclé-Sofa mit runden Formen, bis 800 €.\\"",
  "ok": true, or false if it is not something for the home (then leave the rest empty)
 }`;
@@ -247,7 +248,7 @@ Rate how close each candidate looks to the wanted piece: overall shape and silho
 Picture 1 is often a phone photo taken by the shopper: dark, against the light, at an angle, with a colour cast. Judge the piece itself, not the photo: ignore lighting, exposure, shadows, angle and photo quality, and compare colours as they would look in daylight. Shop photos are bright studio shots on white; that difference alone must never lower the score.`
     : `The shopper is looking for: ${q.summary || want}.${wish ? ` Their words: "${wish}".` : ''}
 Pictures 1 to ${n} are shop photos of candidate products C1 to C${n} (title and price next to each).
-Rate how well each candidate fits what they asked for: the right kind of product, colour, material, shape and style${q.maxPrice ? `, and the budget of ${q.maxPrice} €` : ''}.`) + `
+Rate how well each candidate fits what they asked for: the right kind of product, colour, material, shape and style${q.maxPrice ? `, and the budget of ${q.maxPrice} €` : ''}${q.minPrice ? `, and a price of at least ${q.minPrice} €` : ''}.`) + `
 10 = exactly that. 8 = very close, the shopper would happily buy it. 6 = same kind of product but a clearly different look. 3 = only the same product type. 0 = a different product or an unusable photo.
 Be strict: a different silhouette or a clearly different colour is at most 6.
 Answer only with JSON: {"scores": [{"id": "C1", "score": 0}]}`;
@@ -296,6 +297,8 @@ async function search(body, FEEDS, apiKey) {
   q.summary = String(q.summary || '').slice(0, 200);
   const maxPrice = Number(q.maxPrice) > 0 ? Number(q.maxPrice) : 0;
   q.maxPrice = maxPrice || null;
+  const minPrice = Number(q.minPrice) > 0 && !(maxPrice && Number(q.minPrice) >= maxPrice) ? Number(q.minPrice) : 0;
+  q.minPrice = minPrice || null;
   const pm = String(q.price || '').replace(/\./g, '').match(/(\d+)\D+(\d+)/);
 
   // 2. Candidates from the feeds. The feed search knows product types and
@@ -320,12 +323,12 @@ async function search(body, FEEDS, apiKey) {
     if (!feed) continue;
     const pool = new Map();
     for (const phrase of q.queries.slice(0, 3)) {
-      const r = (feed.searchMany([{ text: String(phrase).slice(0, 160), alt: q.title, material: q.material || '', price: q.price || '' }], 60) || [])[0];
+      const r = (feed.searchMany([{ text: String(phrase).slice(0, 160), alt: q.title, material: q.material || '', price: minPrice ? `${minPrice}–${minPrice * 4} €` : (q.price || '') }], minPrice ? 150 : 60) || [])[0];
       for (const p of (r && r.results) || []) if (p.link && p.image && !pool.has(p.link)) pool.set(p.link, p);
     }
     const seenModel = new Set();
     const list = [...pool.values()]
-      .filter(p => !(maxPrice && p.price > maxPrice * 1.05))
+      .filter(p => !(maxPrice && p.price > maxPrice * 1.05) && !(minPrice && p.price < minPrice * 0.95))
       .map(p => ({ p, lex: lex(p) }))
       .sort((a, b) => b.lex - a.lex)
       .filter(({ p }) => { const base = String(p.title).split(/,\s/)[0].toLowerCase(); if (seenModel.has(base)) return false; seenModel.add(base); return true; })
@@ -338,7 +341,7 @@ async function search(body, FEEDS, apiKey) {
   cands.forEach(c => { const k = c.shop; rank.set(k, (rank.get(k) || 0) + 1); c.n = rank.get(k); });
   const mixed = cands.sort((a, b) => (b.lex - a.lex) || (a.n - b.n) || (order.get(a.shop) - order.get(b.shop))).slice(0, MAX_CANDIDATES);
 
-  const query = { title: q.title, summary: q.summary, maxPrice: q.maxPrice };
+  const query = { title: q.title, summary: q.summary, maxPrice: q.maxPrice, minPrice: q.minPrice };
   if (!mixed.length) {
     const out = { query, source: source && { host: source.host }, limited: !!(source && source.blocked), results: [], weak: true };
     cache.set(key, out);

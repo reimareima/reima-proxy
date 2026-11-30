@@ -299,11 +299,11 @@ function search(index, q, limit = 4) {
   const Q = parseQuery(q, OTTO_RULES, OTTO_EXCLUDE);
   const stem = w => (w.length > 5 ? w.slice(0, -1) : w);
   const rest = Q.rest.filter(w => !/\d/.test(w) && !LOOSE_RE.test(w) && !OTTO_RULES.some(([re]) => re.test(w)));
-  const restOk = title => {
+  const restHits = title => {
     const t = String(title).toLowerCase();
-    const hits = rest.filter(w => t.includes(stem(w))).length;
-    return hits * 2 >= rest.length;
+    return rest.filter(w => w.length > 2 && t.includes(stem(w))).length;
   };
+  const restOk = title => restHits(title) * 2 >= rest.filter(w => w.length > 2).length;
   // A wide pool: the piece that matches the describing words ("Olivenbaum"
   // among hundreds of artificial plants) is often not in the top 12 by
   // category score alone; restOk below moves it to the front.
@@ -317,7 +317,7 @@ function search(index, q, limit = 4) {
     return b;
   };
   for (const p of r.results || []) p.sure = !!p.sure && restOk(p.title);
-  const ranked = (r.results || []).map(p => ({ p, s: (p.score || 0) + bonus(p) })).sort((a, b) => (b.p.sure - a.p.sure) || (b.s - a.s)).slice(0, limit).map(x => x.p);
+  const ranked = (r.results || []).map(p => ({ p, s: (p.score || 0) + bonus(p) })).sort((a, b) => (b.p.sure - a.p.sure) || (restHits(b.p.title) - restHits(a.p.title)) || (b.s - a.s)).slice(0, limit).map(x => x.p);
   for (const p of ranked) {
     let t = String(p.title).split(/,\s/)[0];
     const dash = t.split(/ [–-] /)[0];

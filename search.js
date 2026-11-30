@@ -213,7 +213,9 @@ async function gemini(apiKey, parts) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contents: [{ role: 'user', parts }],
-      generationConfig: { temperature: 0, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } },
+      // Product photos are ~200 px thumbnails: low media resolution reads them
+      // just as well and costs a quarter of the default (280 vs 1120 tokens).
+      generationConfig: { temperature: 0, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 }, mediaResolution: 'MEDIA_RESOLUTION_LOW' },
     }),
   });
   if (!res.ok) throw new Error(`Gemini ${res.status} ${(await res.text()).slice(0, 80)}`);

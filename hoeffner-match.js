@@ -210,7 +210,7 @@ const COLOURS = [
   [/^(petrol)/,                                      ['Türkis', 'Blau', 'Grün']],
   [/^(türkis|tuerkis|mint)/,                         ['Türkis', 'Grün', 'Blau']],
   [/^(blau|navy|marine|dunkelblau|hellblau|taubenblau|rauchblau|nachtblau)/, ['Blau', 'Türkis']],
-  [/^(grün|gruen|salbei|oliv|tannengrün|smaragd|moosgrün|dunkelgrün|flaschengrün|khaki|jade)/, ['Grün']],
+  [/^(grün|gruen|salbei|oliv(?!en)|tannengrün|smaragd|moosgrün|dunkelgrün|flaschengrün|khaki|jade)/, ['Grün']],
   [/^(rot|bordeaux|weinrot|dunkelrot|ziegelrot)(e|er|es|en|em)?$/, ['Rot']],
   [/^(gelb|senf|ocker|curry|honig)/,                 ['Gelb', 'Orange']],
   [/^(orange|terrakotta|terracotta|rostrot|rostfarben|rost|zimt|kupferrot|apricot)$/, ['Orange', 'Rot', 'Braun']],

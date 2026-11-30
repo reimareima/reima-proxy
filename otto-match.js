@@ -304,7 +304,10 @@ function search(index, q, limit = 4) {
     const hits = rest.filter(w => t.includes(stem(w))).length;
     return hits * 2 >= rest.length;
   };
-  const r = hSearch(index, q, Math.max(limit, 12));
+  // A wide pool: the piece that matches the describing words ("Olivenbaum"
+  // among hundreds of artificial plants) is often not in the top 12 by
+  // category score alone; restOk below moves it to the front.
+  const r = hSearch(index, q, Math.max(limit * 4, 60));
   const bonus = p => {
     const x = index.extra.get(p.link) || {};
     let b = 0;

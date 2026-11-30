@@ -126,7 +126,10 @@ async function checkItem(look, item, FEEDS, apiKey) {
   const matches = scored.filter(m => out.found !== false && m.score >= MIN_SCORE).slice(0, 3).map(shape);
   // No close match: the same kind of product in a different look, shown
   // as "ideas" so every card has something to look at
-  const ideas = matches.length ? [] : scored.filter(m => m.score >= IDEA_SCORE).slice(0, 3).map(shape);
+  // Still nothing: the closest of the same product type (score 3+) rather
+  // than an empty card
+  let ideas = matches.length ? [] : scored.filter(m => m.score >= IDEA_SCORE).slice(0, 3).map(shape);
+  if (!matches.length && !ideas.length && out.found !== false) ideas = scored.filter(m => m.score >= 3).slice(0, 2).map(shape);
   return { checked: true, found: out.found !== false, matches, ideas, scores: usable.map((x, i) => [x.p.shop, x.p.title.slice(0, 40), score.get(`C${i + 1}`) || 0]) };
 }
 

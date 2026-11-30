@@ -13,7 +13,7 @@ const rugvista = require('./rugvista-feed');
 const casamoro = require('./casamoro-feed');
 const otto = require('./otto-feed');
 const { similar } = require('./similar');
-const { search } = require('./search');
+const { search, startDemos, getDemos } = require('./search');
 // Product feeds by shop key (the frontend's SHOPS keys)
 const FEEDS = { hoeffner, teppichde: teppich, rugvista, casamoro, otto };
 
@@ -304,6 +304,12 @@ app.post('/search', async (req, res) => {
   }
 });
 
+// Ready-made example searches for the search page (no AI call per visitor)
+app.get('/search/demo', (req, res) => {
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json(getDemos());
+});
+
 // Anthropic Messages API proxy
 const ANTHROPIC_MODELS = new Set(['claude-haiku-5-5', 'claude-sonnet-5-5']);
 app.post('/anthropic', async (req, res) => {
@@ -388,6 +394,7 @@ rugvista.load();
 casamoro.load();
 // OTTO last: the biggest download, the others are ready before it
 setTimeout(() => otto.load(), 30_000);
+if (GEMINI_KEY) startDemos(FEEDS, GEMINI_KEY, () => otto.status().ready && hoeffner.status().ready);
 
 app.listen(PORT, () => {
   console.log(`✅ Reima proxy listening on http://localhost:${PORT}`);

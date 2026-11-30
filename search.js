@@ -306,4 +306,27 @@ async function search(body, FEEDS, apiKey) {
   return out;
 }
 
-module.exports = { search };
+// ── Demo searches for the search page (computed here, refreshed, free for visitors) ──
+const DEMO_QUERIES = ['grünes Sofa unter 700 €', 'Stehlampe aus Messing', 'Berber-Teppich', 'Rattan-Sessel'];
+const demos = { list: [], at: 0 };
+async function refreshDemos(FEEDS, apiKey) {
+  const list = [];
+  for (const q of DEMO_QUERIES) {
+    try {
+      cache.delete(crypto.createHash('sha1').update(`${q}||`).digest('hex'));
+      const r = await search({ text: q }, FEEDS, apiKey);
+      const items = (r.results || []).filter(p => p.score >= 6).slice(0, 8)
+        .map(p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice, image: p.image, image2: p.image2, link: p.link }));
+      if (items.length >= 4) list.push({ q, items });
+    } catch (err) { console.error('[search] demo failed:', q, err.message); }
+  }
+  if (list.length) { demos.list = list; demos.at = Date.now(); }
+  console.log(`[search] demos ready: ${list.map(d => `${d.q} (${d.items.length})`).join(', ')}`);
+}
+function startDemos(FEEDS, apiKey, ready) {
+  const run = () => (ready() ? refreshDemos(FEEDS, apiKey) : Promise.resolve()).finally(() => setTimeout(run, demos.list.length ? 6 * 3600_000 : 60_000));
+  setTimeout(run, 90_000);
+}
+function getDemos() { return demos; }
+
+module.exports = { search, startDemos, getDemos };

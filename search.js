@@ -31,8 +31,8 @@ const SHOPS_FOR = {
   textil: ['otto', 'hoeffner', 'casamoro'],
   moebel: ['otto', 'hoeffner'],
 };
-const PER_SHOP = { otto: 14, hoeffner: 7, casamoro: 6, teppichde: 7, rugvista: 7 };
-const MAX_CANDIDATES = 24;
+const PER_SHOP = { otto: 14, hoeffner: 8, casamoro: 8, teppichde: 8, rugvista: 8 };
+const MAX_CANDIDATES = 20;
 
 // ── Reading a link safely (no requests into private networks) ─────────
 function privateIp(ip) {
@@ -229,31 +229,45 @@ async function search(body, FEEDS, apiKey) {
   q.maxPrice = maxPrice || null;
   const pm = String(q.price || '').replace(/\./g, '').match(/(\d+)\D+(\d+)/);
 
-  // 2. Candidates from the feeds
+  // 2. Candidates from the feeds. The feed search knows product types and
+  // colours; the describing words ("Bouclé", "geschwungen", "Messing") it
+  // treats loosely, so a wide pool is re-ranked by how many of them a title has.
   const shops = SHOPS_FOR[q.group] || SHOPS_FOR.moebel;
-  const seenLink = new Set(), seenModel = new Set();
-  const perShop = {};
+  const norm = w => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
+  const stem = w => (w.length > 5 ? w.replace(/(en|er|es|e|n|s)$/, '') : w);
+  const words = str => norm(str).split(/[^a-z0-9]+/).filter(w => w.length > 2 && !/^(und|mit|fur|aus|der|die|das|ein|eine|von|cm|x)$/.test(w)).map(stem);
+  const weights = new Map();
+  q.queries.slice(0, 3).forEach((phrase, i) => words(phrase).forEach(w => weights.set(w, Math.max(weights.get(w) || 0, i === 0 ? 2 : 1))));
+  [q.material, q.colour].filter(Boolean).forEach(x => words(x).forEach(w => weights.set(w, Math.max(weights.get(w) || 0, 2))));
+  const lex = p => {
+    const t = ' ' + words(`${p.title} ${p.colour || ''}`).join(' ') + ' ';
+    let sc = 0;
+    for (const [w, wt] of weights) if (t.includes(' ' + w) ) sc += wt;
+    return sc;
+  };
   const cands = [];
-  for (const phrase of q.queries.slice(0, 3)) {
-    for (const shop of shops) {
-      const feed = FEEDS[shop];
-      if (!feed) continue;
-      const r = (feed.searchMany([{ text: String(phrase).slice(0, 160), alt: q.title, material: q.material || '', price: q.price || '' }], 24) || [])[0];
-      for (const p of (r && r.results) || []) {
-        const base = `${shop}|${String(p.title).split(/,\s/)[0].toLowerCase()}`;
-        if (!p.link || !p.image || seenLink.has(p.link) || seenModel.has(base)) continue;
-        if (maxPrice && p.price > maxPrice * 1.05) continue;
-        if ((perShop[shop] || 0) >= (PER_SHOP[shop] || 6)) continue;
-        seenLink.add(p.link); seenModel.add(base);
-        perShop[shop] = (perShop[shop] || 0) + 1;
-        cands.push({ shop, title: p.title, price: p.price, oldPrice: p.oldPrice || 0, image: p.image, image2: p.image2, link: p.link });
-      }
+  for (const shop of shops) {
+    const feed = FEEDS[shop];
+    if (!feed) continue;
+    const pool = new Map();
+    for (const phrase of q.queries.slice(0, 3)) {
+      const r = (feed.searchMany([{ text: String(phrase).slice(0, 160), alt: q.title, material: q.material || '', price: q.price || '' }], 60) || [])[0];
+      for (const p of (r && r.results) || []) if (p.link && p.image && !pool.has(p.link)) pool.set(p.link, p);
     }
+    const seenModel = new Set();
+    const list = [...pool.values()]
+      .filter(p => !(maxPrice && p.price > maxPrice * 1.05))
+      .map(p => ({ p, lex: lex(p) }))
+      .sort((a, b) => b.lex - a.lex)
+      .filter(({ p }) => { const base = String(p.title).split(/,\s/)[0].toLowerCase(); if (seenModel.has(base)) return false; seenModel.add(base); return true; })
+      .slice(0, PER_SHOP[shop] || 6);
+    for (const { p, lex: l } of list) cands.push({ shop, lex: l, title: p.title, price: p.price, oldPrice: p.oldPrice || 0, image: p.image, image2: p.image2, link: p.link });
   }
-  // Interleave shops so OTTO doesn't fill every slot
-  const byShop = shops.map(s => cands.filter(c => c.shop === s));
-  const mixed = [];
-  for (let i = 0; mixed.length < MAX_CANDIDATES && byShop.some(l => l[i]); i++) for (const l of byShop) if (l[i] && mixed.length < MAX_CANDIDATES) mixed.push(l[i]);
+  // Best word matches first, shops mixed within the same score
+  const order = new Map(shops.map((s, i) => [s, i]));
+  const rank = new Map();
+  cands.forEach(c => { const k = c.shop; rank.set(k, (rank.get(k) || 0) + 1); c.n = rank.get(k); });
+  const mixed = cands.sort((a, b) => (b.lex - a.lex) || (a.n - b.n) || (order.get(a.shop) - order.get(b.shop))).slice(0, MAX_CANDIDATES);
 
   const query = { title: q.title, summary: q.summary, maxPrice: q.maxPrice };
   if (!mixed.length) {
@@ -282,10 +296,10 @@ async function search(body, FEEDS, apiKey) {
   const results = (good.length ? good : scored.filter(p => p.score >= 3).slice(0, 6)).slice(0, 12)
     .map(p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice > p.price ? p.oldPrice : 0, image: p.image, image2: p.image2, link: p.link, score: p.score }));
   const out = { query, source: source && { title: source.title, host: source.host, image: source.image }, results, weak: !good.length };
-  if (body && body.debug) out.debug = { queries: q.queries, group: q.group, scored: scored.map(p => [p.shop, p.title.slice(0, 50), p.price, p.score]) };
+  if (body && body.debug) out.debug = { queries: q.queries, group: q.group, scored: scored.map(p => [p.shop, p.title.slice(0, 50), p.price, p.lex, p.score]) };
   cache.set(key, out);
   if (cache.size > 300) cache.delete(cache.keys().next().value);
-  console.log(`[search] "${(text || source?.title || 'photo').slice(0, 40)}" → ${q.queries.join(' | ')} → ${mixed.length} cands, ${good.length} good`);
+  console.log(`[search] "${(text || source?.title || 'photo').slice(0, 40)}" → ${q.queries.join(' | ')} → ${mixed.length} cands (lex ${mixed.map(c => c.lex).join(',')}), ${good.length} good`);
   return out;
 }
 

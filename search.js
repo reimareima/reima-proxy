@@ -57,7 +57,70 @@ async function checkUrl(raw) {
   } catch { return null; }
   return u;
 }
-async function safeFetch(raw, accept, maxBytes) {
+// ── Rules of the linked sites: robots.txt and the TDM reservation ──────
+// We introduce ourselves honestly and read a page (or its picture) only when
+// the site allows it. A site that reserves text and data mining (TDMRep
+// header or meta tag) is not analysed either. When in doubt: do not read.
+const BOT_NAME = 'FaindzBot';
+const BOT_UA = 'Mozilla/5.0 (compatible; FaindzBot/1.0; +https://www.faindz.de/datenschutz.html)';
+const robotsCache = new Map();          // origin -> { rules, at }
+const ROBOTS_TTL = 24 * 3600_000;
+
+function parseRobots(txt) {
+  // groups of user-agents with their allow/disallow lines
+  const groups = []; let cur = null, lastWasAgent = false;
+  for (let line of String(txt).split(/\r?\n/)) {
+    line = line.replace(/#.*/, '').trim();
+    const m = line.match(/^([a-z-]+)\s*:\s*(.*)$/i);
+    if (!m) continue;
+    const key = m[1].toLowerCase(), val = m[2].trim();
+    if (key === 'user-agent') {
+      if (!cur || !lastWasAgent) { cur = { agents: [], rules: [] }; groups.push(cur); }
+      cur.agents.push(val.toLowerCase()); lastWasAgent = true;
+    } else if ((key === 'allow' || key === 'disallow') && cur) {
+      cur.rules.push({ allow: key === 'allow', path: val }); lastWasAgent = false;
+    } else lastWasAgent = false;
+  }
+  const mine = groups.filter(g => g.agents.some(a => a && BOT_NAME.toLowerCase().startsWith(a.replace(/\*$/, '')) && a !== '*'));
+  const chosen = mine.length ? mine : groups.filter(g => g.agents.includes('*'));
+  return chosen.flatMap(g => g.rules);
+}
+function robotsAllows(rules, pathAndQuery) {
+  let best = null;
+  for (const r of rules) {
+    if (!r.path) { if (!r.allow) continue; }   // "Disallow:" (empty) allows everything
+    const re = new RegExp('^' + r.path.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\\\$$/, '$'));
+    if (!re.test(pathAndQuery)) continue;
+    const len = r.path.length;
+    if (!best || len > best.len || (len === best.len && r.allow)) best = { len, allow: r.allow };
+  }
+  return best ? best.allow : true;
+}
+async function robotsOk(raw) {
+  let u; try { u = new URL(raw); } catch { return false; }
+  const hit = robotsCache.get(u.origin);
+  let rules;
+  if (hit && Date.now() - hit.at < ROBOTS_TTL) rules = hit.rules;
+  else {
+    const r = await safeFetch(u.origin + '/robots.txt', 'text/plain,*/*', 300_000, true);
+    if (!r) rules = null;                                    // unreachable: do not read
+    else if (r.status >= 500) rules = null;                  // server error: do not read (as Google does)
+    else if (r.status >= 400 || !r.buf) rules = [];          // no robots.txt: allowed
+    else rules = parseRobots(r.buf.toString('utf8'));
+    robotsCache.set(u.origin, { rules, at: Date.now() });
+    if (robotsCache.size > 500) robotsCache.delete(robotsCache.keys().next().value);
+  }
+  if (rules === null) return false;
+  return robotsAllows(rules, u.pathname + u.search);
+}
+function tdmReserved(headers, html) {
+  const h = headers && (headers.get && headers.get('tdm-reservation'));
+  if (h && String(h).trim() === '1') return true;
+  if (html && /<meta[^>]+name=["']tdm-reservation["'][^>]+content=["']1["']/i.test(html)) return true;
+  return false;
+}
+
+async function safeFetch(raw, accept, maxBytes, any) {
   let url = raw;
   for (let hop = 0; hop < 4; hop++) {
     const u = await checkUrl(url);
@@ -68,12 +131,13 @@ async function safeFetch(raw, accept, maxBytes) {
       const r = await fetch(u, {
         redirect: 'manual', signal: ctrl.signal,
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+          'User-Agent': BOT_UA,
           Accept: accept, 'Accept-Language': 'de-DE,de;q=0.9,en;q=0.6',
         },
       });
       if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { url = new URL(r.headers.get('location'), u).href; continue; }
       if (!r.ok) return { status: r.status };
+      const headers = r.headers;
       const reader = r.body.getReader();
       const chunks = []; let size = 0;
       while (true) {
@@ -83,7 +147,7 @@ async function safeFetch(raw, accept, maxBytes) {
         if (size > maxBytes) { try { ctrl.abort(); } catch {} break; }
         chunks.push(value);
       }
-      return { status: r.status, type: (r.headers.get('content-type') || '').split(';')[0], buf: Buffer.concat(chunks), url: u.href };
+      return { status: r.status, headers, type: (r.headers.get('content-type') || '').split(';')[0], buf: Buffer.concat(chunks), url: u.href };
     } catch { return null; } finally { clearTimeout(t); }
   }
   return null;
@@ -106,10 +170,12 @@ function slugWords(u) {
 }
 async function readPage(raw) {
   const out = { title: '', image: '', price: '', hint: slugWords(raw), blocked: false };
+  if (!(await robotsOk(raw))) { out.blocked = true; out.why = 'robots'; return out; }
   const r = await safeFetch(raw, 'text/html,application/xhtml+xml', 1_800_000);
   if (!r || !r.buf) { out.blocked = true; return out; }
   if (!/html/.test(r.type)) { out.blocked = true; return out; }
   const html = r.buf.toString('utf8');
+  if (tdmReserved(r.headers, html)) { out.blocked = true; out.why = 'tdm'; return out; }
   out.title = meta(html, ['og:title', 'twitter:title']) || decode((html.match(/<title[^>]*>([^<]{3,200})<\/title>/i) || [])[1]);
   let img = meta(html, ['og:image', 'og:image:secure_url', 'twitter:image']);
   out.price = meta(html, ['product:price:amount', 'og:price:amount']);
@@ -133,7 +199,9 @@ async function readPage(raw) {
   return out;
 }
 async function imageFromUrl(u) {
+  if (!(await robotsOk(u))) return null;
   const r = await safeFetch(u, 'image/jpeg,image/png,image/webp,image/*', 1_500_000);
+  if (r && tdmReserved(r.headers)) return null;
   if (!r || !r.buf || !/^image\/(jpeg|png|webp)$/.test(r.type)) return null;
   return { mime_type: r.type, data: r.buf.toString('base64') };
 }
@@ -271,7 +339,7 @@ async function search(body, FEEDS, apiKey) {
 
   const query = { title: q.title, summary: q.summary, maxPrice: q.maxPrice };
   if (!mixed.length) {
-    const out = { query, source, results: [], weak: true };
+    const out = { query, source: source && { host: source.host }, limited: !!(source && source.blocked), results: [], weak: true };
     cache.set(key, out);
     return out;
   }
@@ -298,7 +366,7 @@ async function search(body, FEEDS, apiKey) {
   const fill = scored.filter(p => p.score < 6 && p.score >= (good.length ? 4 : 3));
   const results = good.concat(fill.slice(0, Math.max(0, (good.length ? 8 : 6) - good.length))).slice(0, 12)
     .map(p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice > p.price ? p.oldPrice : 0, image: p.image, image2: p.image2, link: p.link, score: p.score }));
-  const out = { query, source: source && { title: source.title, host: source.host, image: source.image }, results, weak: !good.length };
+  const out = { query, source: source && { title: source.title, host: source.host }, limited: !!(source && source.blocked), results, weak: !good.length };
   if (body && body.debug) out.debug = { queries: q.queries, group: q.group, scored: scored.map(p => [p.shop, p.title.slice(0, 50), p.price, p.lex, p.score]) };
   cache.set(key, out);
   if (cache.size > 300) cache.delete(cache.keys().next().value);

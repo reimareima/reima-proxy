@@ -381,7 +381,7 @@ const DEMO_QUERIES = ['grünes Sofa unter 700 €', 'Stehlampe aus Messing', 'Be
 const demos = { list: [], at: 0 };
 async function refreshDemos(FEEDS, apiKey) {
   const list = [];
-  for (const q of DEMO_QUERIES) {
+  await Promise.all(DEMO_QUERIES.map(async q => {
     try {
       cache.delete(crypto.createHash('sha1').update(`${q}||`).digest('hex'));
       const r = await search({ text: q }, FEEDS, apiKey);
@@ -389,13 +389,14 @@ async function refreshDemos(FEEDS, apiKey) {
         .map(p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice, image: p.image, image2: p.image2, link: p.link }));
       if (items.length >= 4) list.push({ q, items });
     } catch (err) { console.error('[search] demo failed:', q, err.message); }
-  }
+  }));
+  list.sort((a, b) => DEMO_QUERIES.indexOf(a.q) - DEMO_QUERIES.indexOf(b.q));
   if (list.length) { demos.list = list; demos.at = Date.now(); }
   console.log(`[search] demos ready: ${list.map(d => `${d.q} (${d.items.length})`).join(', ')}`);
 }
 function startDemos(FEEDS, apiKey, ready) {
-  const run = () => (ready() ? refreshDemos(FEEDS, apiKey) : Promise.resolve()).finally(() => setTimeout(run, demos.list.length ? 6 * 3600_000 : 60_000));
-  setTimeout(run, 90_000);
+  const run = () => (ready() ? refreshDemos(FEEDS, apiKey) : Promise.resolve()).finally(() => setTimeout(run, demos.list.length ? 6 * 3600_000 : 10_000));
+  setTimeout(run, 5_000);
 }
 function getDemos() { return demos; }
 

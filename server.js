@@ -306,8 +306,9 @@ app.post('/search', async (req, res) => {
 
 // Ready-made example searches for the search page (no AI call per visitor)
 app.get('/search/demo', (req, res) => {
-  res.set('Cache-Control', 'public, max-age=300');
-  res.json(getDemos());
+  const d = getDemos();
+  res.set('Cache-Control', d.list && d.list.length ? 'public, max-age=300' : 'no-store');
+  res.json(d);
 });
 
 // Anthropic Messages API proxy

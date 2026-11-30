@@ -1,0 +1,291 @@
+// ─────────────────────────────────────────────────────────────────────
+//  FAINDZ SEARCH
+//  Someone describes a piece ("weißes Bouclé-Sofa unter 800 €"), pastes a
+//  link from any shop, or uploads a photo (screenshot from Instagram,
+//  Pinterest, a hotel ...). We find look-alike pieces in our partner feeds.
+//
+//  1. Understand: Gemini reads the text / photo / page and writes feed-style
+//     search phrases ("Sofa 3-Sitzer Bouclé weiß"), colour, material, budget.
+//  2. Candidates: the phrases run through the partner feeds (words only).
+//  3. Rank: Gemini looks at every candidate photo and scores how well it
+//     matches the photo (or the description). Best first.
+//
+//  POST /search { text?, url?, image? (base64 JPEG ≤ ~1 MB) }
+//  →  { query: { title, summary }, source?: { title, image }, results: [...], weak }
+// ─────────────────────────────────────────────────────────────────────
+
+const crypto = require('crypto');
+const dns = require('dns').promises;
+const net = require('net');
+const { model, smallImage, fetchImage } = require('./similar');
+
+const DAY_CAP = 1500;                     // searches per day (cost guard)
+const day = { count: 0, resetAt: 0 };
+const cache = new Map();                  // input hash -> answer (last 300)
+
+// Which shops carry which kind of piece
+const SHOPS_FOR = {
+  teppich: ['teppichde', 'rugvista', 'otto'],
+  leuchte: ['otto', 'casamoro', 'hoeffner'],
+  deko: ['otto', 'casamoro', 'hoeffner'],
+  textil: ['otto', 'hoeffner', 'casamoro'],
+  moebel: ['otto', 'hoeffner'],
+};
+const PER_SHOP = { otto: 14, hoeffner: 7, casamoro: 6, teppichde: 7, rugvista: 7 };
+const MAX_CANDIDATES = 24;
+
+// ── Reading a link safely (no requests into private networks) ─────────
+function privateIp(ip) {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  const v = ip.toLowerCase();
+  return v === '::1' || v === '::' || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('fe80') || v.startsWith('::ffff:');
+}
+async function checkUrl(raw) {
+  let u;
+  try { u = new URL(raw); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol) || u.username || u.password) return null;
+  if (u.port && !['80', '443'].includes(u.port)) return null;
+  const host = u.hostname;
+  if (!host.includes('.') || /\.(internal|local|localhost)$/i.test(host) || net.isIP(host)) return null;
+  try {
+    const addrs = await dns.lookup(host, { all: true });
+    if (!addrs.length || addrs.some(a => privateIp(a.address))) return null;
+  } catch { return null; }
+  return u;
+}
+async function safeFetch(raw, accept, maxBytes) {
+  let url = raw;
+  for (let hop = 0; hop < 4; hop++) {
+    const u = await checkUrl(url);
+    if (!u) return null;
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 7000);
+    try {
+      const r = await fetch(u, {
+        redirect: 'manual', signal: ctrl.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+          Accept: accept, 'Accept-Language': 'de-DE,de;q=0.9,en;q=0.6',
+        },
+      });
+      if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { url = new URL(r.headers.get('location'), u).href; continue; }
+      if (!r.ok) return { status: r.status };
+      const reader = r.body.getReader();
+      const chunks = []; let size = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > maxBytes) { try { ctrl.abort(); } catch {} break; }
+        chunks.push(value);
+      }
+      return { status: r.status, type: (r.headers.get('content-type') || '').split(';')[0], buf: Buffer.concat(chunks), url: u.href };
+    } catch { return null; } finally { clearTimeout(t); }
+  }
+  return null;
+}
+const decode = s => String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+function meta(html, names) {
+  for (const n of names) {
+    const re = new RegExp(`<meta[^>]+(?:property|name)=["']${n}["'][^>]*>`, 'i');
+    const tag = html.match(re);
+    if (tag) { const c = tag[0].match(/content=["']([^"']*)["']/i); if (c && c[1]) return decode(c[1]); }
+  }
+  return '';
+}
+function slugWords(u) {
+  try {
+    const path = decodeURIComponent(new URL(u).pathname);
+    return path.split('/').filter(Boolean).map(s => s.replace(/\.(html?|php)$/, '').replace(/[-_]+/g, ' ').replace(/\b[a-z]*\d{4,}[a-z\d]*\b/gi, '').trim())
+      .filter(s => /[a-zäöü]{3}/i.test(s)).slice(-2).join(' · ').slice(0, 160);
+  } catch { return ''; }
+}
+async function readPage(raw) {
+  const out = { title: '', image: '', price: '', hint: slugWords(raw), blocked: false };
+  const r = await safeFetch(raw, 'text/html,application/xhtml+xml', 1_800_000);
+  if (!r || !r.buf) { out.blocked = true; return out; }
+  if (!/html/.test(r.type)) { out.blocked = true; return out; }
+  const html = r.buf.toString('utf8');
+  out.title = meta(html, ['og:title', 'twitter:title']) || decode((html.match(/<title[^>]*>([^<]{3,200})<\/title>/i) || [])[1]);
+  let img = meta(html, ['og:image', 'og:image:secure_url', 'twitter:image']);
+  out.price = meta(html, ['product:price:amount', 'og:price:amount']);
+  // JSON-LD product data (name, image, price) where shops provide it
+  for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const data = JSON.parse(m[1]);
+      const list = [].concat(data, data['@graph'] || []);
+      const p = list.find(x => x && /Product/i.test(String(x['@type'])));
+      if (!p) continue;
+      out.title = out.title || decode(p.name);
+      if (!img) img = [].concat(p.image || [])[0];
+      if (img && typeof img === 'object') img = img.url || img.contentUrl || '';
+      const offer = [].concat(p.offers || [])[0] || {};
+      out.price = out.price || String(offer.price || offer.lowPrice || '');
+      break;
+    } catch {}
+  }
+  if (img) { try { out.image = new URL(img, r.url).href; } catch {} }
+  if (!out.title && !out.image) out.blocked = true;
+  return out;
+}
+async function imageFromUrl(u) {
+  const r = await safeFetch(u, 'image/jpeg,image/png,image/webp,image/*', 1_500_000);
+  if (!r || !r.buf || !/^image\/(jpeg|png|webp)$/.test(r.type)) return null;
+  return { mime_type: r.type, data: r.buf.toString('base64') };
+}
+
+// ── Gemini helpers ────────────────────────────────────────────────────
+async function gemini(apiKey, parts) {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${await model(apiKey)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts }],
+      generationConfig: { temperature: 0, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } },
+    }),
+  });
+  if (!res.ok) throw new Error(`Gemini ${res.status} ${(await res.text()).slice(0, 80)}`);
+  const data = await res.json();
+  const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+  return JSON.parse(text);
+}
+
+const UNDERSTAND = `You are the search brain of Faindz, a German interior shop search. Our partner shops are OTTO, Höffner (furniture), Casa Moro (oriental lamps and decor), teppich.de and Rugvista (rugs).
+Work out the ONE piece of furniture, lighting, rug, textile or decor the shopper is looking for, from their words, a photo and/or a product page. If the photo shows a whole room, pick the piece their words point to, otherwise the most striking piece.
+
+Answer only with JSON:
+{
+ "title": "short German name of what they look for, 2 to 5 words, e.g. \\"Weißes Bouclé-Sofa\\"",
+ "group": "moebel | leuchte | teppich | textil | deko",
+ "queries": ["2 or 3 German search phrases written like shop product titles, most specific first. ALWAYS start with the German product type noun (Sofa, Ecksofa, Sessel, Stuhl, Esstisch, Couchtisch, Beistelltisch, Sideboard, Kommode, Regal, Bett, Hängeleuchte, Stehleuchte, Tischleuchte, Teppich, Vorhang, Kissen, Plaid, Spiegel, Vase, Laterne, Pouf, ...), then shape/size, material, colour. E.g. \\"Sofa 3-Sitzer Bouclé weiß\\", \\"Sofa Bouclé creme\\", \\"Sofa weiß\\""],
+ "material": "main material in German or empty",
+ "colour": "main colour in German or empty",
+ "price": "typical price range for the look in euros like \\"400–900 €\\" or empty",
+ "maxPrice": null or the shopper's own budget limit in euros as a number,
+ "summary": "one short German sentence: what we are looking for, e.g. \\"Ein weißes Bouclé-Sofa mit runden Formen, bis 800 €.\\"",
+ "ok": true, or false if it is not something for the home (then leave the rest empty)
+}`;
+
+function rankPrompt(q, n, withPhoto, wish) {
+  const want = [q.title, q.colour, q.material].filter(Boolean).join(', ');
+  return (withPhoto
+    ? `Picture 1 shows the piece the shopper wants (${want}).${wish ? ` Their words: "${wish}".` : ''}
+Pictures 2 to ${n + 1} are shop photos of candidate products C1 to C${n} (title and price next to each).
+Rate how close each candidate looks to the wanted piece: overall shape and silhouette, colour, material and texture, details such as legs, arms, tufting, shade shape, pattern.`
+    : `The shopper is looking for: ${q.summary || want}.${wish ? ` Their words: "${wish}".` : ''}
+Pictures 1 to ${n} are shop photos of candidate products C1 to C${n} (title and price next to each).
+Rate how well each candidate fits what they asked for: the right kind of product, colour, material, shape and style${q.maxPrice ? `, and the budget of ${q.maxPrice} €` : ''}.`) + `
+10 = exactly that. 8 = very close, the shopper would happily buy it. 6 = same kind of product but a clearly different look. 3 = only the same product type. 0 = a different product or an unusable photo.
+Be strict: a different silhouette or a clearly different colour is at most 6.
+Answer only with JSON: {"scores": [{"id": "C1", "score": 0}]}`;
+}
+
+// ── The search itself ─────────────────────────────────────────────────
+async function search(body, FEEDS, apiKey) {
+  const text = String(body?.text || '').trim().slice(0, 300);
+  const urlIn = String(body?.url || '').trim().slice(0, 1000);
+  const b64 = String(body?.image || '').replace(/^data:image\/\w+;base64,/, '');
+  if (b64.length > 1_600_000) return { error: 'image too big' };
+  if (!text && !urlIn && !b64) return { error: 'empty' };
+
+  const key = crypto.createHash('sha1').update(`${text}|${urlIn}|${b64.length ? crypto.createHash('sha1').update(b64).digest('hex') : ''}`).digest('hex');
+  if (cache.has(key)) return cache.get(key);
+
+  const now = Date.now();
+  if (day.resetAt <= now) { day.count = 0; day.resetAt = now + 24 * 3600_000; }
+  if (day.count >= DAY_CAP) return { error: 'busy' };
+  day.count++;
+
+  // Inputs: the shopper's photo, or the product photo of the linked page
+  let photo = b64 ? { mime_type: 'image/jpeg', data: b64 } : null;
+  let source = null;
+  if (urlIn) {
+    const page = await readPage(urlIn);
+    source = { title: page.title.slice(0, 140), image: page.image, price: page.price, host: (() => { try { return new URL(urlIn).hostname.replace(/^www\./, ''); } catch { return ''; } })() };
+    if (!photo && page.image) photo = await imageFromUrl(page.image);
+    if (!page.title && !photo && !page.hint && !text) return { error: 'link', source };
+    source.blocked = page.blocked;
+    source.hint = page.hint;
+  }
+
+  // 1. Understand
+  const parts = [{ text: UNDERSTAND }];
+  if (text) parts.push({ text: `Shopper's words: "${text}"` });
+  if (source) parts.push({ text: `Product page: ${source.host}. Title: "${source.title || '(could not read)'}". Address words: "${source.hint || ''}". Price on the page: ${source.price || 'unknown'}.` });
+  if (photo) parts.push({ text: 'Photo:' }, { inline_data: photo });
+  const q = await gemini(apiKey, parts);
+  if (q.ok === false || !Array.isArray(q.queries) || !q.queries.length) {
+    const out = { query: { title: '', summary: '' }, source, results: [], notHome: true };
+    cache.set(key, out);
+    return out;
+  }
+  q.title = String(q.title || '').slice(0, 60);
+  q.summary = String(q.summary || '').slice(0, 200);
+  const maxPrice = Number(q.maxPrice) > 0 ? Number(q.maxPrice) : 0;
+  q.maxPrice = maxPrice || null;
+  const pm = String(q.price || '').replace(/\./g, '').match(/(\d+)\D+(\d+)/);
+
+  // 2. Candidates from the feeds
+  const shops = SHOPS_FOR[q.group] || SHOPS_FOR.moebel;
+  const seenLink = new Set(), seenModel = new Set();
+  const perShop = {};
+  const cands = [];
+  for (const phrase of q.queries.slice(0, 3)) {
+    for (const shop of shops) {
+      const feed = FEEDS[shop];
+      if (!feed) continue;
+      const r = (feed.searchMany([{ text: String(phrase).slice(0, 160), alt: q.title, material: q.material || '', price: q.price || '' }], 24) || [])[0];
+      for (const p of (r && r.results) || []) {
+        const base = `${shop}|${String(p.title).split(/,\s/)[0].toLowerCase()}`;
+        if (!p.link || !p.image || seenLink.has(p.link) || seenModel.has(base)) continue;
+        if (maxPrice && p.price > maxPrice * 1.05) continue;
+        if ((perShop[shop] || 0) >= (PER_SHOP[shop] || 6)) continue;
+        seenLink.add(p.link); seenModel.add(base);
+        perShop[shop] = (perShop[shop] || 0) + 1;
+        cands.push({ shop, title: p.title, price: p.price, oldPrice: p.oldPrice || 0, image: p.image, image2: p.image2, link: p.link });
+      }
+    }
+  }
+  // Interleave shops so OTTO doesn't fill every slot
+  const byShop = shops.map(s => cands.filter(c => c.shop === s));
+  const mixed = [];
+  for (let i = 0; mixed.length < MAX_CANDIDATES && byShop.some(l => l[i]); i++) for (const l of byShop) if (l[i] && mixed.length < MAX_CANDIDATES) mixed.push(l[i]);
+
+  const query = { title: q.title, summary: q.summary, maxPrice: q.maxPrice };
+  if (!mixed.length) {
+    const out = { query, source, results: [], weak: true };
+    cache.set(key, out);
+    return out;
+  }
+
+  // 3. Rank by picture
+  const imgs = await Promise.all(mixed.map(p => fetchImage(smallImage(p.image)).then(x => x || (p.image2 ? fetchImage(p.image2) : null))));
+  const usable = mixed.map((p, i) => ({ p, img: imgs[i] })).filter(x => x.img);
+  let scored;
+  try {
+    const rp = [{ text: rankPrompt(q, usable.length, !!photo, text) }];
+    if (photo) rp.push({ inline_data: photo });
+    usable.forEach((x, i) => rp.push({ text: `C${i + 1}: ${x.p.title}${x.p.price ? `, ${x.p.price} €` : ''}` }, { inline_data: x.img }));
+    const out = await gemini(apiKey, rp);
+    const score = new Map((out.scores || []).map(s => [String(s.id), Number(s.score) || 0]));
+    scored = usable.map((x, i) => ({ ...x.p, score: score.get(`C${i + 1}`) || 0 }));
+  } catch (err) {
+    console.error('[search] rank failed:', err.message);
+    scored = usable.map((x, i) => ({ ...x.p, score: 6 - i * 0.01 }));
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const good = scored.filter(p => p.score >= 6);
+  const results = (good.length ? good : scored.filter(p => p.score >= 3).slice(0, 6)).slice(0, 12)
+    .map(p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice > p.price ? p.oldPrice : 0, image: p.image, image2: p.image2, link: p.link, score: p.score }));
+  const out = { query, source: source && { title: source.title, host: source.host, image: source.image }, results, weak: !good.length };
+  cache.set(key, out);
+  if (cache.size > 300) cache.delete(cache.keys().next().value);
+  console.log(`[search] "${(text || source?.title || 'photo').slice(0, 40)}" → ${q.queries.join(' | ')} → ${mixed.length} cands, ${good.length} good`);
+  return out;
+}
+
+module.exports = { search };

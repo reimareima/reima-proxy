@@ -163,4 +163,4 @@ async function similar(body, FEEDS, apiKey) {
   return { results, used_today: day.count, model: MODEL };
 }
 
-module.exports = { similar };
+module.exports = { similar, model, smallImage, fetchImage };

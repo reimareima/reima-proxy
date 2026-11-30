@@ -13,6 +13,7 @@ const rugvista = require('./rugvista-feed');
 const casamoro = require('./casamoro-feed');
 const otto = require('./otto-feed');
 const { similar } = require('./similar');
+const { search } = require('./search');
 // Product feeds by shop key (the frontend's SHOPS keys)
 const FEEDS = { hoeffner, teppichde: teppich, rugvista, casamoro, otto };
 
@@ -283,6 +284,23 @@ app.post('/similar', async (req, res) => {
   } catch (err) {
     console.error('similar error:', err);
     res.status(502).json({ error: 'similar failed' });
+  }
+});
+
+// ─── FAINDZ SEARCH (text / link / photo → partner products, see search.js) ──
+// Paid (two small Gemini calls), so it counts like /gemini.
+app.post('/search', async (req, res) => {
+  if (!requireOrigin(req, res)) return;
+  if (!checkRateLimit(req, res)) return;
+  if (!GEMINI_KEY) return res.status(500).json({ error: 'GEMINI_API_KEY missing' });
+  try {
+    const out = await search(req.body, FEEDS, GEMINI_KEY);
+    if (out.error) return res.status(out.error === 'busy' ? 429 : 400).json(out);
+    res.set('Cache-Control', 'no-store');
+    res.json(out);
+  } catch (err) {
+    console.error('search error:', err);
+    res.status(502).json({ error: 'search failed' });
   }
 });
 

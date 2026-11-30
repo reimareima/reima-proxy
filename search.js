@@ -282,6 +282,7 @@ async function search(body, FEEDS, apiKey) {
   const results = (good.length ? good : scored.filter(p => p.score >= 3).slice(0, 6)).slice(0, 12)
     .map(p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice > p.price ? p.oldPrice : 0, image: p.image, image2: p.image2, link: p.link, score: p.score }));
   const out = { query, source: source && { title: source.title, host: source.host, image: source.image }, results, weak: !good.length };
+  if (body && body.debug) out.debug = { queries: q.queries, group: q.group, scored: scored.map(p => [p.shop, p.title.slice(0, 50), p.price, p.score]) };
   cache.set(key, out);
   if (cache.size > 300) cache.delete(cache.keys().next().value);
   console.log(`[search] "${(text || source?.title || 'photo').slice(0, 40)}" → ${q.queries.join(' | ')} → ${mixed.length} cands, ${good.length} good`);

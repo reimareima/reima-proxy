@@ -243,7 +243,8 @@ function rankPrompt(q, n, withPhoto, wish) {
   return (withPhoto
     ? `Picture 1 shows the piece the shopper wants (${want}).${wish ? ` Their words: "${wish}".` : ''}
 Pictures 2 to ${n + 1} are shop photos of candidate products C1 to C${n} (title and price next to each).
-Rate how close each candidate looks to the wanted piece: overall shape and silhouette, colour, material and texture, details such as legs, arms, tufting, shade shape, pattern.`
+Rate how close each candidate looks to the wanted piece: overall shape and silhouette, colour, material and texture, details such as legs, arms, tufting, shade shape, pattern.
+Picture 1 is often a phone photo taken by the shopper: dark, against the light, at an angle, with a colour cast. Judge the piece itself, not the photo: ignore lighting, exposure, shadows, angle and photo quality, and compare colours as they would look in daylight. Shop photos are bright studio shots on white; that difference alone must never lower the score.`
     : `The shopper is looking for: ${q.summary || want}.${wish ? ` Their words: "${wish}".` : ''}
 Pictures 1 to ${n} are shop photos of candidate products C1 to C${n} (title and price next to each).
 Rate how well each candidate fits what they asked for: the right kind of product, colour, material, shape and style${q.maxPrice ? `, and the budget of ${q.maxPrice} €` : ''}.`) + `
@@ -361,12 +362,13 @@ async function search(body, FEEDS, apiKey) {
   }
   scored.sort((a, b) => b.score - a.score);
   const good = scored.filter(p => p.score >= 6);
+  const nearly = scored.filter(p => p.score >= 5);
   // Close matches first; when there are only a few, the next best (same kind
   // of piece, a bit different) fill up the list so there is something to browse
   const fill = scored.filter(p => p.score < 6 && p.score >= (good.length ? 4 : 3));
   const results = good.concat(fill.slice(0, Math.max(0, (good.length ? 8 : 6) - good.length))).slice(0, 12)
     .map(p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice > p.price ? p.oldPrice : 0, image: p.image, image2: p.image2, link: p.link, score: p.score }));
-  const out = { query, source: source && { title: source.title, host: source.host }, limited: !!(source && source.blocked), results, weak: !good.length };
+  const out = { query, source: source && { title: source.title, host: source.host }, limited: !!(source && source.blocked), results, weak: !nearly.length };
   if (body && body.debug) out.debug = { queries: q.queries, group: q.group, scored: scored.map(p => [p.shop, p.title.slice(0, 50), p.price, p.lex, p.score]) };
   cache.set(key, out);
   if (cache.size > 300) cache.delete(cache.keys().next().value);

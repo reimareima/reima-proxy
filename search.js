@@ -257,14 +257,23 @@ Answer only with JSON: {"scores": [{"id": "C1", "score": 0}]}`;
 }
 
 // ── The search itself ─────────────────────────────────────────────────
+// "vier Sitzer", "4 Sitzer", "Viersitzer", "4-sitzer" all mean the same: one spelling
+// (so the same wish gives the same answer and hits the same cache entry)
+const SEATS = { zwei: 2, drei: 3, vier: 4, fuenf: 5, 'fünf': 5, sechs: 6 };
+function seats(s) {
+  return String(s || '')
+    .replace(/\b(zwei|drei|vier|fünf|fuenf|sechs)[\s-]?sitzer\b/gi, (_, n) => `${SEATS[n.toLowerCase()]}-Sitzer`)
+    .replace(/\b(\d)(?:\s*-\s*|\s+)?sitzer\b/gi, '$1-Sitzer');
+}
+
 async function search(body, FEEDS, apiKey) {
-  const text = String(body?.text || '').trim().slice(0, 300);
+  const text = seats(String(body?.text || '').trim().replace(/\s+/g, ' ')).slice(0, 300);
   const urlIn = String(body?.url || '').trim().slice(0, 1000);
   const b64 = String(body?.image || '').replace(/^data:image\/\w+;base64,/, '');
   if (b64.length > 1_600_000) return { error: 'image too big' };
   if (!text && !urlIn && !b64) return { error: 'empty' };
 
-  const key = crypto.createHash('sha1').update(`${text}|${urlIn}|${b64.length ? crypto.createHash('sha1').update(b64).digest('hex') : ''}`).digest('hex');
+  const key = crypto.createHash('sha1').update(`${text.toLowerCase()}|${urlIn}|${b64.length ? crypto.createHash('sha1').update(b64).digest('hex') : ''}`).digest('hex');
   if (cache.has(key)) return cache.get(key);
 
   const now = Date.now();
@@ -309,7 +318,7 @@ async function search(body, FEEDS, apiKey) {
   const shops = SHOPS_FOR[q.group] || SHOPS_FOR.moebel;
   const norm = w => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
   const stem = w => (w.length > 5 ? w.replace(/(en|er|es|e|n|s)$/, '') : w);
-  const words = str => norm(str).split(/[^a-z0-9]+/).filter(w => w.length > 2 && !/^(und|mit|fur|aus|der|die|das|ein|eine|von|cm|x)$/.test(w)).map(stem);
+  const words = str => norm(seats(str)).replace(/(\d)(?:[,.](\d))?-sitzer/g, '$1$2sitzer').split(/[^a-z0-9]+/).filter(w => w.length > 2 && !/^(und|mit|fur|aus|der|die|das|ein|eine|von|cm|x)$/.test(w)).map(stem);
   const weights = new Map();
   q.queries.slice(0, 3).forEach((phrase, i) => words(phrase).forEach(w => weights.set(w, Math.max(weights.get(w) || 0, i === 0 ? 2 : 1))));
   [q.material, q.colour].filter(Boolean).forEach(x => words(x).forEach(w => weights.set(w, Math.max(weights.get(w) || 0, 2))));

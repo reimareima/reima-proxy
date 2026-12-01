@@ -130,6 +130,7 @@ const OTTO_RULES = [
   [/big-sofa|bigsofa/,                              [M + 'Sofas > Big-Sofa']],
   [/ecksofa|eckcouch|l-sofa|l-form/,                [M + 'Sofas > Ecksofa']],
   [/chesterfield/,                                  [M + 'Sofas > Chesterfield-Sofa', M + 'Sessel > Sessel@0.5']],
+  [/(?<!\d\s?-\s?)4[\s-]?sitzer|vier[\s-]?sitzer/, all(M + 'Sofas > ', ['Big-Sofa', '3-Sitzer@0.7', 'Sofa@0.7'])],
   [/(?<!\d\s?-\s?)2[\s-]?sitzer(?!\s?-\s?\d)|zweisitzer/, all(M + 'Sofas > ', ['2-Sitzer', '2,5-Sitzer@0.8', 'Sofa@0.7'])],
   [/(?<!\d\s?-\s?)3[\s-]?sitzer|dreisitzer/,        all(M + 'Sofas > ', ['3-Sitzer', 'Sofa@0.7'])],
   [/sofa|couch(?!tisch)/,                           all(M + 'Sofas > ', ['Sofa', '3-Sitzer', '2-Sitzer', '2,5-Sitzer', 'Big-Sofa', 'Loungesofa', 'Chesterfield-Sofa@0.8', 'Ecksofa@0.5'])],

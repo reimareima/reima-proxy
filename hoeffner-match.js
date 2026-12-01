@@ -102,6 +102,8 @@ const TYPE_RULES = [
   [/wohnlandschaft|u-sofa|u-form|big-sofa|bigsofa/, ['Polstermöbel > Sofas > Wohnlandschaften', 'Polstermöbel > Sofas > Big-Sofas']],
   [/ecksofa|eckcouch|ecksofas|l-sofa|l-form/,       ['Polstermöbel > Sofas > Ecksofas']],
   [/modulsofa|modul-sofa/,                          ['Polstermöbel > Sofas > Modulsofas']],
+  // 4 seats: Höffner has no 4-Sitzer category; large sofas are Big-Sofas or long 3-Sitzer
+  [/(?<!\d\s?-\s?)4[\s-]?sitzer|vier[\s-]?sitzer/,                         ['Polstermöbel > Sofas > Big-Sofas', 'Polstermöbel > Sofas > 3-Sitzer@0.7'], /^(?!.*(einzelsofa|wohnlandschaft|ecksofa)).*/],
   [/(?<!\d\s?-\s?)2[\s-]?sitzer(?!\s?-\s?\d)|zweisitzer/,                           ['Polstermöbel > Sofas > 2-Sitzer'], /^(?!.*(big|einzelsofa|wohnlandschaft|ecksofa)).*/],
   [/(?<!\d\s?-\s?)3[\s-]?sitzer|dreisitzer/,                           ['Polstermöbel > Sofas > 3-Sitzer'], /^(?!.*(big|einzelsofa|wohnlandschaft|ecksofa)).*/],
   [/sofa|couch(?!tisch)/,                           ['Polstermöbel > Sofas > 3-Sitzer', 'Polstermöbel > Sofas > 2-Sitzer', 'Polstermöbel > Sofas > Einzelsofas',

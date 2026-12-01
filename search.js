@@ -17,7 +17,7 @@
 const crypto = require('crypto');
 const dns = require('dns').promises;
 const net = require('net');
-const { model, smallImage, fetchImage } = require('./similar');
+const { model, smallImage, fetchImage, geminiCall } = require('./similar');
 
 const DAY_CAP = 1500;                     // searches per day (cost guard)
 const day = { count: 0, resetAt: 0 };
@@ -209,18 +209,7 @@ async function imageFromUrl(u) {
 
 // ── Gemini helpers ────────────────────────────────────────────────────
 async function gemini(apiKey, parts) {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${await model(apiKey)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts }],
-      // Product photos are ~200 px thumbnails: low media resolution reads them
-      // just as well and costs a quarter of the default (280 vs 1120 tokens).
-      generationConfig: { temperature: 0, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 }, mediaResolution: 'MEDIA_RESOLUTION_LOW' },
-    }),
-  });
-  if (!res.ok) throw new Error(`Gemini ${res.status} ${(await res.text()).slice(0, 80)}`);
-  const data = await res.json();
+  const data = await geminiCall(apiKey, parts);
   const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
   return JSON.parse(text);
 }

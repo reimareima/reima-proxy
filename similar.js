@@ -47,6 +47,34 @@ function smallImage(u) {
   return u.replace('w=400&h=400', 'w=300&h=300');
 }
 
+// Gemini 3 ignores thinkingBudget and thinks at MEDIUM by default (slow, and
+// output tokens cost money). It takes thinkingLevel instead; older models
+// keep thinkingBudget 0. If a model refuses MINIMAL, LOW is the fallback.
+function thinking(modelName, level = 'MINIMAL') {
+  return /gemini-[3-9]/.test(String(modelName)) ? { thinkingLevel: level } : { thinkingBudget: 0 };
+}
+async function geminiCall(apiKey, parts) {
+  const m = await model(apiKey);
+  const call = cfg => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts }],
+      // Product photos are ~200 px thumbnails: low media resolution reads them
+      // just as well and costs a quarter of the default (280 vs 1120 tokens).
+      generationConfig: { temperature: 0, responseMimeType: 'application/json', thinkingConfig: cfg, mediaResolution: 'MEDIA_RESOLUTION_LOW' },
+    }),
+  });
+  let res = await call(thinking(m));
+  if (res.status === 400) {
+    const t = await res.text();
+    if (/thinking/i.test(t)) res = await call(thinking(m, 'LOW'));
+    else throw new Error(`Gemini 400 ${t.slice(0, 80)}`);
+  }
+  if (!res.ok) throw new Error(`Gemini ${res.status} ${(await res.text()).slice(0, 80)}`);
+  return res.json();
+}
+
 async function fetchImage(url) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 5000);
@@ -105,18 +133,7 @@ async function checkItem(look, item, FEEDS, apiKey) {
   const parts = [{ text: prompt(item, usable.length) }, { inline_data: look }];
   usable.forEach((x, i) => { parts.push({ text: `C${i + 1}:` }, { inline_data: x.img }); });
 
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${await model(apiKey)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts }],
-      // Product photos are ~200 px thumbnails: low media resolution reads them
-      // just as well and costs a quarter of the default (280 vs 1120 tokens).
-      generationConfig: { temperature: 0, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 }, mediaResolution: 'MEDIA_RESOLUTION_LOW' },
-    }),
-  });
-  if (!res.ok) throw new Error(`Gemini ${res.status} ${(await res.text()).slice(0, 80)}`);
-  const data = await res.json();
+  const data = await geminiCall(apiKey, parts);
   const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
   let out;
   try { out = JSON.parse(text); } catch { throw new Error('bad JSON from Gemini'); }
@@ -168,4 +185,4 @@ async function similar(body, FEEDS, apiKey) {
   return { results, used_today: day.count, model: MODEL };
 }
 
-module.exports = { similar, model, smallImage, fetchImage };
+module.exports = { similar, model, smallImage, fetchImage, geminiCall };

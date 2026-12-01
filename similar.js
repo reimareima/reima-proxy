@@ -65,6 +65,7 @@ async function geminiCall(apiKey, parts) {
       generationConfig: { temperature: 0, responseMimeType: 'application/json', thinkingConfig: cfg, mediaResolution: 'MEDIA_RESOLUTION_LOW' },
     }),
   });
+  const t0 = Date.now();
   let res = await call(thinking(m));
   if (res.status === 400) {
     const t = await res.text();
@@ -72,7 +73,10 @@ async function geminiCall(apiKey, parts) {
     else throw new Error(`Gemini 400 ${t.slice(0, 80)}`);
   }
   if (!res.ok) throw new Error(`Gemini ${res.status} ${(await res.text()).slice(0, 80)}`);
-  return res.json();
+  const data = await res.json();
+  const u = data.usageMetadata || {};
+  if (process.env.GEMINI_TIMING !== '0') console.log(`[gemini] ${m} ${((Date.now() - t0) / 1000).toFixed(1)}s in ${u.promptTokenCount || 0} out ${u.candidatesTokenCount || 0} think ${u.thoughtsTokenCount || 0}`);
+  return data;
 }
 
 async function fetchImage(url) {

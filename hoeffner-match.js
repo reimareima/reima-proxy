@@ -569,6 +569,9 @@ function search(index, query, limit = 4) {
     for (const p of Q.paths) if (it.path === p.path || (!p.exact && it.path.startsWith(p.path + ' >'))) { pathW = Math.max(pathW, p.w); }
     if (!pathW) continue;
     if (Q.need && !Q.need.test(it.t)) continue;
+    // the shopper's own budget is a hard limit (5 % grace)
+    if (query.maxPrice && it.price > query.maxPrice * 1.05) continue;
+    if (query.minPrice && it.price < query.minPrice * 0.95) continue;
     const { s, why, sure } = scoreItem(it, Q, pathW);
     const key = it.t;
     const prev = best.get(key);

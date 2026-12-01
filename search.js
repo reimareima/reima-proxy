@@ -34,6 +34,7 @@ const SHOPS_FOR = {
 const PER_SHOP = { otto: 16, hoeffner: 10, casamoro: 9, teppichde: 9, rugvista: 9 };
 const MAX_CANDIDATES = 24;
 const RANK_BATCH = 8;                     // pictures per Gemini scoring call (run in parallel)
+const WIDEN_BELOW = 8;                    // fewer good finds than this: a second, wider round
 
 // ── Reading a link safely (no requests into private networks) ─────────
 function privateIp(ip) {
@@ -399,12 +400,12 @@ async function search(body, FEEDS, apiKey) {
   //  b) with a budget: the right piece a bit above it (up to +60 %),
   //     clearly marked, instead of filling up with the wrong colour or size.
   let round2 = 0, over = [];
-  if (scored.filter(p => p.score >= 6).length < 4) {
+  if (scored.filter(p => p.score >= 6).length < WIDEN_BELOW) {
     const type = String(q.queries[0] || q.title).split(/\s+/)[0];
     const wide = [...new Set([q.colour ? `${type} ${q.colour}` : '', q.material ? `${type} ${q.material}` : '', type, q.title].filter(Boolean))].slice(0, 3);
     const moreA = gather(wide, shop => Math.ceil((PER_SHOP[shop] || 6) * 0.8));
     const top = Math.round((maxPrice || 0) * 1.6);
-    const moreB = maxPrice ? gather(q.queries.slice(0, 3), shop => PER_SHOP[shop] || 6, { max: top, min: Math.round(maxPrice * 1.05), hint: `${maxPrice}–${top} €` }) : [];
+    const moreB = maxPrice && scored.filter(p => p.score >= 6).length < 4 ? gather(q.queries.slice(0, 3), shop => PER_SHOP[shop] || 6, { max: top, min: Math.round(maxPrice * 1.05), hint: `${maxPrice}–${top} €` }) : [];
     const [sA, sB] = await Promise.all([moreA.length ? rankList(moreA) : [], moreB.length ? rankList(moreB) : []]);
     round2 = sA.filter(p => p.score >= 6).length;
     scored = scored.concat(sA);

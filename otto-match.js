@@ -322,6 +322,7 @@ function search(index, q, limit = 4) {
   for (const p of r.results || []) p.sure = !!p.sure && restOk(p.title);
   const ranked = (r.results || []).map(p => ({ p, s: (p.score || 0) + bonus(p) })).sort((a, b) => (b.p.sure - a.p.sure) || (restHits(b.p.title) - restHits(a.p.title)) || (b.s - a.s)).slice(0, limit).map(x => x.p);
   for (const p of ranked) {
+    p.full = String(p.title);   // the whole title (material, colour after the comma) for re-ranking
     let t = String(p.title).split(/,\s/)[0];
     const dash = t.split(/ [–-] /)[0];
     if (dash.length >= 15) t = dash;   // "exxpo - sofa fashion 3-Sitzer" keeps the part after the brand

@@ -33,6 +33,7 @@ const SHOPS_FOR = {
 };
 const PER_SHOP = { otto: 16, hoeffner: 10, casamoro: 9, teppichde: 9, rugvista: 9 };
 const MAX_CANDIDATES = 24;
+const RANK_BATCH = 8;                     // pictures per Gemini scoring call (run in parallel)
 
 // ── Reading a link safely (no requests into private networks) ─────────
 function privateIp(ip) {
@@ -329,7 +330,7 @@ async function search(body, FEEDS, apiKey) {
   q.queries.slice(0, 3).forEach((phrase, i) => words(phrase).forEach(w => weights.set(w, Math.max(weights.get(w) || 0, i === 0 ? 2 : 1))));
   [q.material, q.colour].filter(Boolean).forEach(x => words(x).forEach(w => weights.set(w, Math.max(weights.get(w) || 0, 2))));
   const lex = p => {
-    const t = ' ' + words(`${p.title} ${p.colour || ''}`).join(' ') + ' ';
+    const t = ' ' + words(`${p.full || p.title} ${p.colour || ''}`).join(' ') + ' ';
     let sc = 0;
     for (const [w, wt] of weights) if (t.includes(' ' + w) ) sc += wt;
     return sc;
@@ -377,42 +378,50 @@ async function search(body, FEEDS, apiKey) {
   }
 
   // 3. Rank by picture
+  // Pictures are scored in small batches at the same time (faster than one
+  // big call with 24 pictures; each batch gets the same instructions).
+  const T = { start: now };
+  const rankBatch = async batch => {
+    try {
+      const rp = [{ text: rankPrompt(q, batch.length, !!photo, text) }];
+      if (photo) rp.push({ inline_data: photo });
+      batch.forEach((x, i) => rp.push({ text: `C${i + 1}: ${x.p.title}${x.p.price ? `, ${x.p.price} €` : ''}` }, { inline_data: x.img }));
+      const out = await gemini(apiKey, rp);
+      const score = new Map((out.scores || []).map(s => [String(s.id), Number(s.score) || 0]));
+      return batch.map((x, i) => ({ ...x.p, score: score.get(`C${i + 1}`) || 0 }));
+    } catch (err) {
+      console.error('[search] rank failed:', err.message);
+      return batch.map((x, i) => ({ ...x.p, score: 5 - i * 0.01 }));
+    }
+  };
   const rankList = async list => {
     const imgs = await Promise.all(list.map(p => fetchImage(smallImage(p.image)).then(x => x || (p.image2 ? fetchImage(p.image2) : null))));
     const usable = list.map((p, i) => ({ p, img: imgs[i] })).filter(x => x.img);
     if (!usable.length) return [];
-    try {
-      const rp = [{ text: rankPrompt(q, usable.length, !!photo, text) }];
-      if (photo) rp.push({ inline_data: photo });
-      usable.forEach((x, i) => rp.push({ text: `C${i + 1}: ${x.p.title}${x.p.price ? `, ${x.p.price} €` : ''}` }, { inline_data: x.img }));
-      const out = await gemini(apiKey, rp);
-      const score = new Map((out.scores || []).map(s => [String(s.id), Number(s.score) || 0]));
-      return usable.map((x, i) => ({ ...x.p, score: score.get(`C${i + 1}`) || 0 }));
-    } catch (err) {
-      console.error('[search] rank failed:', err.message);
-      return usable.map((x, i) => ({ ...x.p, score: 6 - i * 0.01 }));
-    }
+    const batches = [];
+    for (let i = 0; i < usable.length; i += RANK_BATCH) batches.push(usable.slice(i, i + RANK_BATCH));
+    return (await Promise.all(batches.map(rankBatch))).flat();
   };
+  T.understood = Date.now() - now;
   let scored = await rankList(mixed);
-  // 4. Too few good finds? A second, wider round: the plain product type in
-  // the wanted colour (the describing words were too narrow for the feeds).
-  // One more Gemini call, only for weak searches.
-  let round2 = 0;
+  T.ranked = Date.now() - now;
+  // 4. Too few good finds? Two extra rounds, at the same time:
+  //  a) wider: the plain product type in the wanted colour / material
+  //  b) with a budget: the right piece a bit above it (up to +60 %),
+  //     clearly marked, instead of filling up with the wrong colour or size.
+  let round2 = 0, over = [];
   if (scored.filter(p => p.score >= 6).length < 4) {
     const type = String(q.queries[0] || q.title).split(/\s+/)[0];
     const wide = [...new Set([q.colour ? `${type} ${q.colour}` : '', q.material ? `${type} ${q.material}` : '', type, q.title].filter(Boolean))].slice(0, 3);
-    const more = gather(wide, shop => Math.ceil((PER_SHOP[shop] || 6) * 0.8));
-    if (more.length) { const s2 = await rankList(more); round2 = s2.filter(p => p.score >= 6).length; scored = scored.concat(s2); }
-  }
-  // 5. Budget too tight ("rotes 4-Sitzer-Sofa unter 400 €")? Rather than
-  // filling up with the wrong colour or size, show the right piece a bit
-  // above the budget (up to +60 %), clearly marked as such.
-  let over = [];
-  if (maxPrice && scored.filter(p => p.score >= 6).length < 4) {
-    const top = Math.round(maxPrice * 1.6);
-    const more = gather(q.queries.slice(0, 3), shop => PER_SHOP[shop] || 6, { max: top, min: Math.round(maxPrice * 1.05), hint: `${maxPrice}–${top} €` });
-    if (more.length) over = (await rankList(more)).filter(p => p.score >= 6).map(p => ({ ...p, over: true }));
+    const moreA = gather(wide, shop => Math.ceil((PER_SHOP[shop] || 6) * 0.8));
+    const top = Math.round((maxPrice || 0) * 1.6);
+    const moreB = maxPrice ? gather(q.queries.slice(0, 3), shop => PER_SHOP[shop] || 6, { max: top, min: Math.round(maxPrice * 1.05), hint: `${maxPrice}–${top} €` }) : [];
+    const [sA, sB] = await Promise.all([moreA.length ? rankList(moreA) : [], moreB.length ? rankList(moreB) : []]);
+    round2 = sA.filter(p => p.score >= 6).length;
+    scored = scored.concat(sA);
+    if (scored.filter(p => p.score >= 6).length < 4) over = sB.filter(p => p.score >= 6).map(p => ({ ...p, over: true }));
     over.sort((a, b) => b.score - a.score || a.price - b.price);
+    T.extra = Date.now() - now;
   }
   scored.sort((a, b) => b.score - a.score);
   const good = scored.filter(p => p.score >= 6);
@@ -433,7 +442,7 @@ async function search(body, FEEDS, apiKey) {
   if (body && body.debug) out.debug = { queries: q.queries, group: q.group, scored: scored.map(p => [p.shop, p.title.slice(0, 50), p.price, p.lex, p.score]) };
   cache.set(key, out);
   if (cache.size > 300) cache.delete(cache.keys().next().value);
-  console.log(`[search] "${(text || source?.title || 'photo').slice(0, 40)}" → ${q.queries.join(' | ')} → ${mixed.length} cands (lex ${mixed.map(c => c.lex).join(',')}), ${good.length} good${round2 || scored.length > mixed.length ? ` (2. Runde +${round2})` : ''}${maxPrice ? ` ≤${maxPrice}€` : ''}${over.length ? `, +${over.length} über Budget` : ''}`);
+  console.log(`[search] "${(text || source?.title || 'photo').slice(0, 40)}" → ${q.queries.join(' | ')} → ${mixed.length} cands (lex ${mixed.map(c => c.lex).join(',')}), ${good.length} good${round2 || scored.length > mixed.length ? ` (2. Runde +${round2})` : ''}${maxPrice ? ` ≤${maxPrice}€` : ''}${over.length ? `, +${over.length} über Budget` : ''} · ${Math.round((Date.now() - now) / 100) / 10}s (rank ${Math.round((T.ranked - T.understood) / 100) / 10}s${T.extra ? `, extra ${Math.round((T.extra - T.ranked) / 100) / 10}s` : ''})`);
   return out;
 }
 

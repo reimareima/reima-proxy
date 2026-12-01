@@ -164,6 +164,8 @@ const OTTO_RULES = [
   [/\btische?\b|(holz|glas|marmor|runder?|ovaler?)tisch/, all(M + 'Tische > ', ['Esstisch', 'Couchtisch@0.7', 'Beistelltisch@0.7'])],
 
   // ── Storage
+  [/schwebetür|schiebetür/,                         [M + 'Schränke > Schwebetürenschrank', M + 'Kastenmöbel-Sets > Wohnwand@0.6']],
+  [/drehtürenschrank/,                              [M + 'Schränke > Drehtürenschrank', M + 'Schränke > Kleiderschrank@0.8']],
   [/kleiderschrank/,                                all(M + 'Schränke > ', ['Kleiderschrank', 'Drehtürenschrank', 'Schwebetürenschrank'])],
   [/vitrine/,                                       all(M + 'Schränke > ', ['Vitrine', 'Standvitrine', 'Glasvitrine'])],
   [/highboard/,                                     [M + 'Sideboards > Highboard']],

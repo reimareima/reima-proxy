@@ -145,6 +145,7 @@ const TYPE_RULES = [
   [/\btische?\b|(bistro|garten|balkon|klapp|tee|kaffee|arbeits|spiel|holz|glas|marmor|ausziehbarer?|runder?|ovaler?)tisch/, ['Tische > Esstische', 'Tische > Couchtische@0.7', 'Tische > Beistelltische > Beistelltische ohne Rollen@0.6']],
 
   // ── Storage
+  [/schwebetür|schiebetür/,                         ['Schränke > Kleiderschränke', 'Kommoden & Sideboards > Wohnwände@0.6'], /schwebe|schiebe/],
   [/kleiderschrank/,                                ['Schränke > Kleiderschränke']],
   [/schuhschrank|schuhregal/,                       ['Schränke > Schuhschränke', 'Regale > Schuhregale']],
   [/dielenschrank/,                                 ['Schränke > Dielenschränke']],
@@ -158,7 +159,7 @@ const TYPE_RULES = [
   [/lowboard|tv-board|tv-möbel|tv-schrank|tv-bank|fernsehschrank|tv-lowboard/, ['Kommoden & Sideboards > TV Lowboards', 'Kommoden & Sideboards > Lowboards']],
   [/buffet/,                                        ['Schränke > Buffets']],
   [/sekretär/,                                      ['Kommoden & Sideboards > Sekretäre']],
-  [/wohnwand/,                                      ['Kommoden & Sideboards > Wohnwände']],
+  [/wohnwand|schrankwand|wohnzimmerwand/,           ['Kommoden & Sideboards > Wohnwände']],
   [/wickelkommode/,                                 ['Baby > Babymöbel > Wickelkommoden']],
   [/kommode/,                                       ['Kommoden & Sideboards > Kommoden']],
   [/weinregal/,                                     ['Regale > Weinregale']],

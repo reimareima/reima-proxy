@@ -231,7 +231,7 @@ Answer only with JSON:
 {
  "title": "short German name of what they look for, 2 to 5 words, e.g. \\"Weißes Bouclé-Sofa\\"",
  "group": "moebel | leuchte | teppich | textil | deko",
- "queries": ["2 or 3 German search phrases written like shop product titles, most specific first. ALWAYS start with the German product type noun (Sofa, Ecksofa, Sessel, Stuhl, Esstisch, Couchtisch, Beistelltisch, Sideboard, Kommode, Regal, Bett, Hängeleuchte, Stehleuchte, Tischleuchte, Teppich, Vorhang, Kissen, Plaid, Spiegel, Vase, Laterne, Pouf, ...), then shape/size, material, colour. E.g. \\"Sofa 3-Sitzer Bouclé weiß\\", \\"Sofa Bouclé creme\\", \\"Sofa weiß\\""],
+ "queries": ["2 or 3 German search phrases written like shop product titles, most specific first. Use the words shops use: a cupboard or Schrankwand with sliding doors is a \"Schwebetürenschrank\" (write that as one phrase, plus one \"Wohnwand\" phrase if it could be a living-room unit), with hinged doors a \"Drehtürenschrank\"; a sofa for 4 or more is a \"Sofa 4-Sitzer\" or \"Big-Sofa\". ALWAYS start with the German product type noun (Sofa, Ecksofa, Sessel, Stuhl, Esstisch, Couchtisch, Beistelltisch, Sideboard, Kommode, Regal, Bett, Hängeleuchte, Stehleuchte, Tischleuchte, Teppich, Vorhang, Kissen, Plaid, Spiegel, Vase, Laterne, Pouf, ...), then shape/size, material, colour. E.g. \\"Sofa 3-Sitzer Bouclé weiß\\", \\"Sofa Bouclé creme\\", \\"Sofa weiß\\""],
  "material": "main material in German or empty",
  "colour": "main colour in German or empty",
  "price": "typical price range for the look in euros like \\"400–900 €\\" or empty",
@@ -303,6 +303,12 @@ async function search(body, FEEDS, apiKey) {
     const out = { query: { title: '', summary: '' }, source, results: [], notHome: true };
     cache.set(key, out);
     return out;
+  }
+  // Safety net: a cupboard with sliding doors is called "Schwebetürenschrank" in the shops
+  const wish = `${text} ${q.title || ''} ${q.queries.join(' ')}`.toLowerCase();
+  if (/schiebet|schwebet/.test(wish) && /schrank/.test(wish) && !q.queries.some(x => /^schwebetürenschrank/i.test(x))) {
+    q.queries = [`Schwebetürenschrank ${q.colour || ''}`.trim(), ...q.queries].slice(0, 3);
+    if (q.group !== 'moebel') q.group = 'moebel';
   }
   q.title = String(q.title || '').slice(0, 60);
   q.summary = String(q.summary || '').slice(0, 200);

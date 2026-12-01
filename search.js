@@ -340,19 +340,19 @@ async function search(body, FEEDS, apiKey) {
   const budget = maxPrice || minPrice;
   const priceHint = maxPrice ? `${minPrice || Math.round(maxPrice * 0.35)}–${maxPrice} €` : minPrice ? `${minPrice}–${minPrice * 4} €` : (q.price || '');
   const seen = new Set();
-  const gather = (phrases, perShop) => {
+  const gather = (phrases, perShop, win = { max: maxPrice, min: minPrice, hint: priceHint }) => {
     const cands = [];
     for (const shop of shops) {
       const feed = FEEDS[shop];
       if (!feed) continue;
       const pool = new Map();
       for (const phrase of phrases) {
-        const r = (feed.searchMany([{ text: String(phrase).slice(0, 160), alt: q.title, material: q.material || '', price: priceHint, maxPrice, minPrice }], budget ? 200 : 80) || [])[0];
+        const r = (feed.searchMany([{ text: String(phrase).slice(0, 160), alt: q.title, material: q.material || '', price: win.hint, maxPrice: win.max, minPrice: win.min }], budget ? 200 : 80) || [])[0];
         for (const p of (r && r.results) || []) if (p.link && p.image && !pool.has(p.link) && !seen.has(p.link)) pool.set(p.link, p);
       }
       const seenModel = new Set();
       const list = [...pool.values()]
-        .filter(p => !(maxPrice && p.price > maxPrice * 1.05) && !(minPrice && p.price < minPrice * 0.95))
+        .filter(p => !(win.max && p.price > win.max * 1.05) && !(win.min && p.price < win.min * 0.95))
         .map(p => ({ p, lex: lex(p) }))
         .sort((a, b) => b.lex - a.lex)
         .filter(({ p }) => { const base = String(p.title).split(/,\s/)[0].toLowerCase(); if (seenModel.has(base)) return false; seenModel.add(base); return true; })
@@ -404,19 +404,36 @@ async function search(body, FEEDS, apiKey) {
     const more = gather(wide, shop => Math.ceil((PER_SHOP[shop] || 6) * 0.8));
     if (more.length) { const s2 = await rankList(more); round2 = s2.filter(p => p.score >= 6).length; scored = scored.concat(s2); }
   }
+  // 5. Budget too tight ("rotes 4-Sitzer-Sofa unter 400 €")? Rather than
+  // filling up with the wrong colour or size, show the right piece a bit
+  // above the budget (up to +60 %), clearly marked as such.
+  let over = [];
+  if (maxPrice && scored.filter(p => p.score >= 6).length < 4) {
+    const top = Math.round(maxPrice * 1.6);
+    const more = gather(q.queries.slice(0, 3), shop => PER_SHOP[shop] || 6, { max: top, min: Math.round(maxPrice * 1.05), hint: `${maxPrice}–${top} €` });
+    if (more.length) over = (await rankList(more)).filter(p => p.score >= 6).map(p => ({ ...p, over: true }));
+    over.sort((a, b) => b.score - a.score || a.price - b.price);
+  }
   scored.sort((a, b) => b.score - a.score);
   const good = scored.filter(p => p.score >= 6);
   const nearly = scored.filter(p => p.score >= 5);
-  // Close matches first; when there are only a few, the next best (same kind
-  // of piece, a bit different) fill up the list so there is something to browse
-  const fill = scored.filter(p => p.score < 6 && p.score >= (good.length ? 4 : 3));
-  const results = good.concat(fill.slice(0, Math.max(0, (good.length ? 8 : 6) - good.length))).slice(0, 16)
-    .map(p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice > p.price ? p.oldPrice : 0, image: p.image, image2: p.image2, link: p.link, score: p.score }));
-  const out = { query, source: source && { title: source.title, host: source.host }, limited: !!(source && source.blocked), results, weak: !nearly.length };
+  // Close matches first. Fillers only when there are few, and only near
+  // misses (5 = same kind, a bit different): a wrong colour or size (3-4)
+  // looks like a broken search, so those only show when nothing else exists.
+  const fill = scored.filter(p => p.score < 6 && p.score >= (good.length || over.length ? 5 : 4));
+  const want = good.length + over.length;
+  const list = good.concat(over.slice(0, 8), fill.slice(0, Math.max(0, 6 - want)));
+  const results = list.slice(0, 16)
+    .map(p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice > p.price ? p.oldPrice : 0, image: p.image, image2: p.image2, link: p.link, score: p.score, over: p.over || undefined }));
+  const shownOver = results.some(p => p.over);
+  const note = shownOver
+    ? (good.length ? `Bis ${maxPrice} € gibt es nur wenig davon. Weiter unten passende Stücke etwas darüber.` : `Bis ${maxPrice} € haben unsere Partnershops das gerade nicht. Diese Stücke passen und liegen etwas darüber:`)
+    : '';
+  const out = { query, source: source && { title: source.title, host: source.host }, limited: !!(source && source.blocked), results, weak: !nearly.length && !shownOver, note };
   if (body && body.debug) out.debug = { queries: q.queries, group: q.group, scored: scored.map(p => [p.shop, p.title.slice(0, 50), p.price, p.lex, p.score]) };
   cache.set(key, out);
   if (cache.size > 300) cache.delete(cache.keys().next().value);
-  console.log(`[search] "${(text || source?.title || 'photo').slice(0, 40)}" → ${q.queries.join(' | ')} → ${mixed.length} cands (lex ${mixed.map(c => c.lex).join(',')}), ${good.length} good${round2 || scored.length > mixed.length ? ` (2. Runde +${round2})` : ''}${maxPrice ? ` ≤${maxPrice}€` : ''}`);
+  console.log(`[search] "${(text || source?.title || 'photo').slice(0, 40)}" → ${q.queries.join(' | ')} → ${mixed.length} cands (lex ${mixed.map(c => c.lex).join(',')}), ${good.length} good${round2 || scored.length > mixed.length ? ` (2. Runde +${round2})` : ''}${maxPrice ? ` ≤${maxPrice}€` : ''}${over.length ? `, +${over.length} über Budget` : ''}`);
   return out;
 }
 

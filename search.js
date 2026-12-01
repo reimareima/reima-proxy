@@ -426,7 +426,7 @@ async function search(body, FEEDS, apiKey) {
     .map(p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice > p.price ? p.oldPrice : 0, image: p.image, image2: p.image2, link: p.link, score: p.score, over: p.over || undefined }));
   const shownOver = results.some(p => p.over);
   const note = shownOver
-    ? (good.length ? `Bis ${maxPrice} € gibt es nur wenig davon. Weiter unten passende Stücke etwas darüber.` : `Bis ${maxPrice} € haben unsere Partnershops das gerade nicht. Diese Stücke passen und liegen etwas darüber:`)
+    ? (good.length ? `Bis ${maxPrice} € gibt es davon nur wenig.` : `Bis ${maxPrice} € haben unsere Partnershops das gerade nicht.`)
     : '';
   const out = { query, source: source && { title: source.title, host: source.host }, limited: !!(source && source.blocked), results, weak: !nearly.length && !shownOver, note };
   if (body && body.debug) out.debug = { queries: q.queries, group: q.group, scored: scored.map(p => [p.shop, p.title.slice(0, 50), p.price, p.lex, p.score]) };

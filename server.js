@@ -305,6 +305,16 @@ app.post('/search', async (req, res) => {
 });
 
 // Ready-made example searches for the search page (no AI call per visitor)
+// Shop clicks from the search page (counted here, Vercel's custom events need a paid plan).
+// Sent as text/plain so the browser needs no preflight; no AI call, nothing stored but the log line.
+app.post('/click', express.text({ type: '*/*', limit: '2kb' }), (req, res) => {
+  let b = {};
+  try { b = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {}); } catch {}
+  const clean = v => String(v || '').replace(/[\r\n]/g, ' ').slice(0, 80);
+  console.log(`[click] ${clean(b.shop)} · ${clean(b.where)} · "${clean(b.q)}" · ${clean(b.title)}`);
+  res.status(204).end();
+});
+
 app.get('/search/demo', (req, res) => {
   const d = getDemos();
   res.set('Cache-Control', d.list && d.list.length ? 'public, max-age=300' : 'no-store');

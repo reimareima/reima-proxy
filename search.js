@@ -437,13 +437,15 @@ async function search(body, FEEDS, apiKey) {
 }
 
 // ── Demo searches for the search page (computed here, refreshed, free for visitors) ──
-const DEMO_QUERIES = ['grünes Sofa unter 700 €', 'Stehlampe aus Messing', 'Berber-Teppich', 'Rattan-Sessel'];
+// Examples on the search page: varied rooms and kinds of pieces, each with plenty of good finds
+const DEMO_QUERIES = ['grünes Sofa unter 700 €', 'Pendelleuchte aus Papier', 'Berber-Teppich', 'Esszimmerstühle aus Cord',
+  'Stehlampe aus Messing', 'Couchtisch rund aus Holz', 'Rattan-Sessel', 'Bett mit Polsterkopfteil beige'];
 const demos = { list: [], at: 0 };
 async function refreshDemos(FEEDS, apiKey) {
   const list = [];
   await Promise.all(DEMO_QUERIES.map(async q => {
     try {
-      cache.delete(crypto.createHash('sha1').update(`${q}||`).digest('hex'));
+      cache.delete(crypto.createHash('sha1').update(`${seats(q).replace(/\s+/g, ' ').toLowerCase()}||`).digest('hex'));
       const r = await search({ text: q }, FEEDS, apiKey);
       const items = (r.results || []).filter(p => p.score >= 6).slice(0, 8)
         .map(p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice, image: p.image, image2: p.image2, link: p.link }));

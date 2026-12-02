@@ -230,16 +230,21 @@ const KEEP = new Set(OTTO_RULES.flatMap(r => r[1].map(p => p.split('@')[0].repla
 // OTTO colour words -> the colour names the scoring uses
 const COLOUR = [
   [/weiß|weiss/, 'Weiß'], [/creme|ecru|elfenbein|wollweiß|offwhite|off-white/, 'Creme'], [/schwarz/, 'Schwarz'],
-  [/grau|anthrazit/, 'Grau'], [/beige|sand|taupe|natur|greige/, 'Beige'], [/braun|cognac|nuss|eiche|holz|kaffee|mokka/, 'Braun'],
+  [/grau|anthrazit/, 'Grau'], [/beige|sand|taupe|natur|greige/, 'Beige'], [/braun|cognac|nuss|eiche|holz|kaffee|mokka|schoko|karamell|caramel|kastanie|walnuss|espresso|tabak|whisky|brandy|camel|haselnuss/, 'Braun'],
   [/türkis|petrol|mint/, 'Türkis'], [/blau|navy/, 'Blau'], [/grün|oliv|salbei/, 'Grün'], [/rot|bordeaux/, 'Rot'],
   [/gelb|senf|ocker/, 'Gelb'], [/orange|terrakotta|rost|apricot/, 'Orange'], [/rosa|pink|rosé|altrosa/, 'Rosa'],
   [/lila|violett|flieder|lavendel/, 'Lila'], [/gold|messing/, 'Gold'], [/kupfer|bronze/, 'Kupfer'],
   [/silber|chrom|edelstahl/, 'Silber'], [/bunt|mehrfarbig|multi/, 'Bunt'],
 ];
-function colourOf(c) {
+function colourOf(c, title) {
   const t = String(c || '').toLowerCase().split(/[,/]/)[0];
   const hit = COLOUR.find(([re]) => re.test(t));
-  return hit ? hit[1] : '';
+  if (hit) return hit[1];
+  if (t) return '';
+  // No colour given: OTTO titles often end with it ("…, Kunstleder, cognac")
+  const tail = String(title || '').toLowerCase().split(/,\s*/).slice(1).join(' ');
+  const h2 = tail && COLOUR.find(([re]) => re.test(tail));
+  return h2 ? h2[1] : '';
 }
 
 // One OTTO feed row -> the shape hoeffner-match expects, or null when the
@@ -250,7 +255,7 @@ function shapeRow(r, seen) {
   const parts = path.split(' > ');
   if (!KEEP.has(parts.slice(0, 3).join(' > ')) && !KEEP.has(parts.slice(0, 2).join(' > '))) return null;
   if (r.stock_quantity !== undefined && r.stock_quantity !== '' && Number(r.stock_quantity) <= 0) return null;
-  const colour = colourOf(r.colour);
+  const colour = colourOf(r.colour, r.product_name);
   const key = `${r.parent_product_id || r.aw_product_id}|${colour}`;
   if (seen.has(key)) return null;
   seen.add(key);

@@ -327,6 +327,9 @@ async function search(body, FEEDS, apiKey) {
   const weights = new Map();
   q.queries.slice(0, 3).forEach((phrase, i) => words(phrase).forEach(w => weights.set(w, Math.max(weights.get(w) || 0, i === 0 ? 2 : 1))));
   [q.material, q.colour].filter(Boolean).forEach(x => words(x).forEach(w => weights.set(w, Math.max(weights.get(w) || 0, 2))));
+  // Shops name a colour many ways: a "braun" search also counts cognac, mokka …
+  const SHADES = { braun: 'cognac mokka schoko karamell caramel kastanie walnuss nussbaum espresso tabak whisky camel', grun: 'oliv salbei tannengrun moosgrun smaragd khaki', blau: 'navy marine petrol taubenblau', grau: 'anthrazit graphit steingrau', rot: 'bordeaux weinrot', gelb: 'senf ocker curry', beig: 'sand taupe greige hafer', weiss: 'creme ecru elfenbein', rosa: 'altrosa rose puder' };
+  words(q.colour || '').forEach(c => Object.entries(SHADES).forEach(([k, v]) => { if (c.startsWith(k)) words(v).forEach(w => { if (!weights.has(w)) weights.set(w, 2); }); }));
   const lex = p => {
     const t = ' ' + words(`${p.full || p.title} ${p.colour || ''}`).join(' ') + ' ';
     let sc = 0;

@@ -268,7 +268,18 @@ async function search(body, FEEDS, apiKey) {
   }
   const text = seats(String(body?.text || '').trim().replace(/\s+/g, ' ')).slice(0, 300);
   const urlIn = String(body?.url || '').trim().slice(0, 1000);
-  const b64 = String(body?.image || '').replace(/^data:image\/\w+;base64,/, '');
+  let b64 = String(body?.image || '').replace(/^data:image\/\w+;base64,/, '');
+  // "Mehr wie das hier": the photo of one of our own results (partner shops only)
+  let likeMime = '';
+  const like = body && body.like && typeof body.like === 'object' ? body.like : null;
+  if (like && !b64) {
+    const u = String(like.image || '').slice(0, 600);
+    if (/^https:\/\/([\w-]+\.)*(otto\.de|hoeffner\.de|rugvista\.net|teppich\.de|casa-moro\.de|productserve\.com|awin1\.com|shopify\.com)\//.test(u)) {
+      const img = await fetchImage(u);
+      if (img) { b64 = img.data; likeMime = img.mime_type; }
+    }
+    if (!b64) return { error: 'empty' };
+  }
   if (b64.length > 1_600_000) return { error: 'image too big' };
   if (!text && !urlIn && !b64) return { error: 'empty' };
 
@@ -281,7 +292,7 @@ async function search(body, FEEDS, apiKey) {
   day.count++;
 
   // Inputs: the shopper's photo, or the product photo of the linked page
-  let photo = b64 ? { mime_type: 'image/jpeg', data: b64 } : null;
+  let photo = b64 ? { mime_type: likeMime || 'image/jpeg', data: b64 } : null;
   let source = null;
   if (urlIn) {
     const page = await readPage(urlIn);
@@ -341,7 +352,7 @@ async function search(body, FEEDS, apiKey) {
   // typical-priced pieces and most of them fell out at the budget filter).
   const budget = maxPrice || minPrice;
   const priceHint = maxPrice ? `${minPrice || Math.round(maxPrice * 0.35)}–${maxPrice} €` : minPrice ? `${minPrice}–${minPrice * 4} €` : (q.price || '');
-  const seen = new Set();
+  const seen = new Set(like && like.link ? [String(like.link)] : []);
   const gather = (phrases, perShop, win = { max: maxPrice, min: minPrice, hint: priceHint }) => {
     const cands = [];
     for (const shop of shops) {

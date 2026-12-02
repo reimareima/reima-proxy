@@ -443,17 +443,23 @@ async function search(body, FEEDS, apiKey) {
   let rounds = 0, done = false;
   const pub = p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice > p.price ? p.oldPrice : 0, image: p.image, image2: p.image2, link: p.link, score: p.score });
   const token = crypto.randomBytes(9).toString('base64url');
-  const next = async () => {
+  // One page: good finds left over, topped up from the feeds. Two batches are
+  // gathered and ranked at the same time, so a page needs one or two rounds.
+  const compute = async () => {
     const t0 = Date.now();
-    while (leftover.length < 16 && !done && rounds < 6) {
-      rounds++;
-      const type = String(q.queries[0] || q.title).split(/\s+/)[0];
-      const phrases = rounds === 1 ? q.queries.slice(0, 3) : [...new Set([...q.queries.slice(0, 3), q.colour ? `${type} ${q.colour}` : type])];
-      const batch = gather(phrases, shop => PER_SHOP[shop] || 6);
-      if (!batch.length) { done = true; break; }
-      const sc = (await rankList(batch)).filter(p => p.score >= 6).sort((a, b) => b.score - a.score);
+    const type = String(q.queries[0] || q.title).split(/\s+/)[0];
+    while (leftover.length < 16 && !done && rounds < 8) {
+      const batches = [];
+      for (let k = 0; k < 2; k++) {
+        rounds++;
+        const phrases = rounds <= 2 ? q.queries.slice(0, 3) : [...new Set([...q.queries.slice(0, 3), q.colour ? `${type} ${q.colour}` : type, q.title])];
+        const batch = gather(phrases, shop => PER_SHOP[shop] || 6);
+        if (batch.length) batches.push(batch);
+      }
+      if (!batches.length) { done = true; break; }
+      const sc = (await Promise.all(batches.map(rankList))).flat().filter(p => p.score >= 6).sort((a, b) => b.score - a.score);
       leftover = leftover.concat(sc);
-      if (!sc.length && rounds >= 2) done = true;
+      if (!sc.length) done = true;
     }
     const page = leftover.slice(0, 16);
     leftover = leftover.slice(16);
@@ -461,6 +467,14 @@ async function search(body, FEEDS, apiKey) {
     if (!more) pages.delete(token);
     console.log(`[search] mehr "${(text || 'photo').slice(0, 30)}" → +${page.length} (Runde ${rounds}) · ${Math.round((Date.now() - t0) / 100) / 10}s`);
     return { results: page.map(pub), more };
+  };
+  // The next page is prepared as soon as one is handed out, so the
+  // following click shows it at once.
+  let pending = null;
+  const next = () => {
+    const p = pending || compute();
+    pending = null;
+    return p.then(r => { if (r.more) pending = compute().catch(() => ({ results: [], more: null })); return r; });
   };
   const canMore = good.length >= 10 && !shownOver;
   if (canMore) {

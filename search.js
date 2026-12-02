@@ -22,6 +22,7 @@ const { model, smallImage, fetchImage, geminiCall } = require('./similar');
 const DAY_CAP = 1500;                     // searches per day (cost guard)
 const day = { count: 0, resetAt: 0 };
 const cache = new Map();                  // input hash -> answer (last 300)
+const pages = new Map();                  // "Mehr anzeigen": token -> { next, at } (last 200, 30 min)
 
 // Which shops carry which kind of piece
 const SHOPS_FOR = {
@@ -258,6 +259,13 @@ function seats(s) {
 }
 
 async function search(body, FEEDS, apiKey) {
+  // Next page of an earlier search ("Mehr anzeigen")
+  if (body && body.more) {
+    const st = pages.get(String(body.more));
+    if (!st || Date.now() - st.at > 30 * 60_000) return { results: [], more: null };
+    st.at = Date.now();
+    return st.next();
+  }
   const text = seats(String(body?.text || '').trim().replace(/\s+/g, ' ')).slice(0, 300);
   const urlIn = String(body?.url || '').trim().slice(0, 1000);
   const b64 = String(body?.image || '').replace(/^data:image\/\w+;base64,/, '');
@@ -428,7 +436,38 @@ async function search(body, FEEDS, apiKey) {
   const note = shownOver
     ? (good.length ? `Bis ${maxPrice} € gibt es davon nur wenig.` : `Bis ${maxPrice} € haben unsere Partnershops das gerade nicht.`)
     : '';
-  const out = { query, source: source && { title: source.title, host: source.host }, limited: !!(source && source.blocked), results, weak: !nearly.length && !shownOver, note };
+  // More to browse: good finds that did not fit, then the next pieces from
+  // the feeds (not seen yet), ranked the same way, 16 at a time.
+  const shownLinks = new Set(results.map(p => p.link));
+  let leftover = good.filter(p => !shownLinks.has(p.link));
+  let rounds = 0, done = false;
+  const pub = p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice > p.price ? p.oldPrice : 0, image: p.image, image2: p.image2, link: p.link, score: p.score });
+  const token = crypto.randomBytes(9).toString('base64url');
+  const next = async () => {
+    const t0 = Date.now();
+    while (leftover.length < 16 && !done && rounds < 6) {
+      rounds++;
+      const type = String(q.queries[0] || q.title).split(/\s+/)[0];
+      const phrases = rounds === 1 ? q.queries.slice(0, 3) : [...new Set([...q.queries.slice(0, 3), q.colour ? `${type} ${q.colour}` : type])];
+      const batch = gather(phrases, shop => PER_SHOP[shop] || 6);
+      if (!batch.length) { done = true; break; }
+      const sc = (await rankList(batch)).filter(p => p.score >= 6).sort((a, b) => b.score - a.score);
+      leftover = leftover.concat(sc);
+      if (!sc.length && rounds >= 2) done = true;
+    }
+    const page = leftover.slice(0, 16);
+    leftover = leftover.slice(16);
+    const more = leftover.length || !done ? token : null;
+    if (!more) pages.delete(token);
+    console.log(`[search] mehr "${(text || 'photo').slice(0, 30)}" → +${page.length} (Runde ${rounds}) · ${Math.round((Date.now() - t0) / 100) / 10}s`);
+    return { results: page.map(pub), more };
+  };
+  const canMore = good.length >= 10 && !shownOver;
+  if (canMore) {
+    pages.set(token, { next, at: Date.now() });
+    if (pages.size > 200) pages.delete(pages.keys().next().value);
+  }
+  const out = { query, source: source && { title: source.title, host: source.host }, limited: !!(source && source.blocked), results, weak: !nearly.length && !shownOver, note, more: canMore ? token : null };
   if (body && body.debug) out.debug = { queries: q.queries, group: q.group, scored: scored.map(p => [p.shop, p.title.slice(0, 50), p.price, p.lex, p.score]) };
   cache.set(key, out);
   if (cache.size > 300) cache.delete(cache.keys().next().value);

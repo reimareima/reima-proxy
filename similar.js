@@ -55,7 +55,32 @@ function thinking(modelName, level = 'MINIMAL') {
 }
 async function geminiCall(apiKey, parts) {
   const m = await model(apiKey);
-  const call = cfg => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+  // Google sometimes answers one call in 15-25 s instead of 2 s. If a call
+  // takes longer than 6 s, the same call is sent once more and the faster
+  // answer wins (the slow one is cancelled). Costs one extra call rarely.
+  const call = cfg => new Promise((resolve, reject) => {
+    const ctrls = [];
+    let settled = false, pending = 0, timer = null;
+    const go = () => {
+      pending++;
+      const c = new AbortController(); ctrls.push(c);
+      once(cfg, c.signal).then(r => {
+        if (settled) return;
+        settled = true; clearTimeout(timer);
+        ctrls.forEach(x => x !== c && x.abort());
+        resolve(r);
+      }, err => {
+        pending--;
+        if (settled) return;
+        if (ctrls.length < 2) { clearTimeout(timer); go(); }   // network error: try once more right away
+        else if (!pending) { settled = true; reject(err); }
+      });
+    };
+    go();
+    timer = setTimeout(() => { if (!settled) { console.log('[gemini] slow, sending again'); go(); } }, 6000);
+  });
+  const once = (cfg, signal) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    signal,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

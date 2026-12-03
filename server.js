@@ -12,10 +12,11 @@ const teppich = require('./teppich-feed');
 const rugvista = require('./rugvista-feed');
 const casamoro = require('./casamoro-feed');
 const otto = require('./otto-feed');
+const lampenwelt = require('./lampenwelt-feed');
 const { similar } = require('./similar');
 const { search, startDemos, getDemos } = require('./search');
 // Product feeds by shop key (the frontend's SHOPS keys)
-const FEEDS = { hoeffner, teppichde: teppich, rugvista, casamoro, otto };
+const FEEDS = { hoeffner, teppichde: teppich, rugvista, casamoro, otto, lampenwelt };
 
 const app = express();
 
@@ -201,6 +202,7 @@ app.get('/health', (req, res) => {
     rugvista_feed: rugvista.status(),
     casamoro_feed: casamoro.status(),
     otto_feed: otto.status(),
+    lampenwelt_feed: lampenwelt.status(),
   });
 });
 
@@ -406,7 +408,7 @@ rugvista.load();
 casamoro.load();
 // OTTO last: the biggest download, the others are ready before it
 setTimeout(() => otto.load(), 30_000);
-setTimeout(() => require('./lampenwelt-probe').probe(), 90_000);   // one-off: Lampenwelt categories
+setTimeout(() => lampenwelt.load(), 60_000);
 if (GEMINI_KEY) startDemos(FEEDS, GEMINI_KEY, () => otto.status().ready && hoeffner.status().ready);
 
 app.listen(PORT, () => {

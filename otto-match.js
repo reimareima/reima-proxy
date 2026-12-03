@@ -341,4 +341,4 @@ function search(index, q, limit = 4) {
   return { ...r, sure: !!(ranked[0] && ranked[0].sure), results: ranked };
 }
 
-module.exports = { shapeRow, buildIndex, search, OTTO_RULES };
+module.exports = { shapeRow, buildIndex, search, OTTO_RULES, colourOf };

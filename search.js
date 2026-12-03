@@ -32,7 +32,7 @@ const SHOPS_FOR = {
   textil: ['otto', 'hoeffner', 'casamoro'],
   moebel: ['otto', 'hoeffner'],
 };
-const PER_SHOP = { otto: 16, hoeffner: 10, casamoro: 9, teppichde: 9, rugvista: 9 };
+const PER_SHOP = { otto: 16, hoeffner: 10, lampenwelt: 10, casamoro: 9, teppichde: 9, rugvista: 9 };
 const MAX_CANDIDATES = 24;
 const RANK_BATCH = 8;                     // pictures per Gemini scoring call (run in parallel)
 const WIDEN_BELOW = 8;                    // fewer good finds than this: a second, wider round

@@ -27,7 +27,7 @@ const pages = new Map();                  // "Mehr anzeigen": token -> { next, a
 // Which shops carry which kind of piece
 const SHOPS_FOR = {
   teppich: ['teppichde', 'rugvista', 'otto'],
-  leuchte: ['otto', 'casamoro', 'hoeffner'],
+  leuchte: ['otto', 'lampenwelt', 'hoeffner', 'casamoro'],
   deko: ['otto', 'casamoro', 'hoeffner'],
   textil: ['otto', 'hoeffner', 'casamoro'],
   moebel: ['otto', 'hoeffner'],

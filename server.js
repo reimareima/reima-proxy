@@ -406,6 +406,7 @@ rugvista.load();
 casamoro.load();
 // OTTO last: the biggest download, the others are ready before it
 setTimeout(() => otto.load(), 30_000);
+setTimeout(() => require('./lampenwelt-probe').probe(), 90_000);   // one-off: Lampenwelt categories
 if (GEMINI_KEY) startDemos(FEEDS, GEMINI_KEY, () => otto.status().ready && hoeffner.status().ready);
 
 app.listen(PORT, () => {

@@ -243,8 +243,8 @@ Picture 1 is often a phone photo taken by the shopper: dark, against the light, 
     : `The shopper is looking for: ${q.summary || want}.${wish ? ` Their words: "${wish}".` : ''}
 Pictures 1 to ${n} are shop photos of candidate products C1 to C${n} (title and price next to each).
 Rate how well each candidate fits what they asked for: the right kind of product, colour, material, shape and style${q.maxPrice ? `, and the budget of ${q.maxPrice} €` : ''}${q.minPrice ? `, and a price of at least ${q.minPrice} €` : ''}.`) + `
-10 = exactly that. 8 = very close, the shopper would happily buy it. 6 = same kind of product but a clearly different look. 3 = only the same product type. 0 = a different product or an unusable photo.
-Be strict: a different silhouette or a clearly different colour is at most 6.
+10 = exactly that. 8 = very close, the shopper would happily buy it. 6 = similar look with small differences (a slightly different shade, other legs or cushions). 5 = same kind of product but a clearly different look. 3 = only the same product type. 0 = a different product or an unusable photo.
+Be strict: a different silhouette or a clearly different colour is at most 5. Lightness counts as colour: a light grey, greige or beige piece and a dark grey or anthracite one are different colours, and so are cream and brown; a smooth fabric and a bouclé or cord fabric are different materials.
 Answer only with JSON: {"scores": [{"id": "C1", "score": 0}]}`;
 }
 
@@ -339,7 +339,9 @@ async function search(body, FEEDS, apiKey) {
   q.queries.slice(0, 3).forEach((phrase, i) => words(phrase).forEach(w => weights.set(w, Math.max(weights.get(w) || 0, i === 0 ? 2 : 1))));
   [q.material, q.colour].filter(Boolean).forEach(x => words(x).forEach(w => weights.set(w, Math.max(weights.get(w) || 0, 2))));
   // Shops name a colour many ways: a "braun" search also counts cognac, mokka …
-  const SHADES = { braun: 'cognac mokka schoko karamell caramel kastanie walnuss nussbaum espresso tabak whisky camel', grun: 'oliv salbei tannengrun moosgrun smaragd khaki', blau: 'navy marine petrol taubenblau', grau: 'anthrazit graphit steingrau', rot: 'bordeaux weinrot', gelb: 'senf ocker curry', beig: 'sand taupe greige hafer', weiss: 'creme ecru elfenbein', rosa: 'altrosa rose puder pink', creme: 'ecru elfenbein wollweiss offwhite', schwarz: 'anthrazit graphit', orang: 'terrakotta terracotta rost apricot', lila: 'violett flieder lavendel aubergine mauve', turkis: 'petrol mint', gold: 'messing', silber: 'chrom edelstahl', pink: 'magenta rosa' };
+  const SHADES = { braun: 'cognac mokka schoko karamell caramel kastanie walnuss nussbaum espresso tabak whisky camel', grun: 'oliv salbei tannengrun moosgrun smaragd khaki', blau: 'navy marine petrol taubenblau', grau: 'steingrau hellgrau silbergrau', rot: 'bordeaux weinrot', gelb: 'senf ocker curry', beig: 'sand taupe greige hafer', weiss: 'creme ecru elfenbein', rosa: 'altrosa rose puder pink', creme: 'ecru elfenbein wollweiss offwhite', schwarz: 'anthrazit graphit', orang: 'terrakotta terracotta rost apricot', lila: 'violett flieder lavendel aubergine mauve', turkis: 'petrol mint', gold: 'messing', silber: 'chrom edelstahl', pink: 'magenta rosa' };
+  // dark greys only when a dark grey is wanted ("grau" alone means the light shades)
+  if (/dunkelgrau|anthrazit|graphit/.test(norm(q.colour || ''))) ['anthrazit', 'graphit', 'dunkelgrau'].forEach(w => { if (!weights.has(w)) weights.set(w, 2); });
   words(q.colour || '').forEach(c => Object.entries(SHADES).forEach(([k, v]) => { if (c.startsWith(k)) words(v).forEach(w => { if (!weights.has(w)) weights.set(w, 2); }); }));
   const lex = p => {
     const t = ' ' + words(`${p.full || p.title} ${p.colour || ''}`).join(' ') + ' ';

@@ -258,6 +258,14 @@ function seats(s) {
     .replace(/\b(\d)(?:\s*-\s*|\s+)?sitzer\b/gi, '$1-Sitzer');
 }
 
+// Each answer gets its own "Mehr anzeigen" pager, also when it comes from the cache,
+// so a reload or a second visitor never continues someone else's pages.
+function withPager(o) {
+  if (!o || !o.pager) return o;
+  const { pager, ...rest } = o;
+  return { ...rest, more: pager() };
+}
+
 async function search(body, FEEDS, apiKey) {
   // Next page of an earlier search ("Mehr anzeigen")
   if (body && body.more) {
@@ -284,7 +292,7 @@ async function search(body, FEEDS, apiKey) {
   if (!text && !urlIn && !b64) return { error: 'empty' };
 
   const key = crypto.createHash('sha1').update(`${text.toLowerCase()}|${urlIn}|${b64.length ? crypto.createHash('sha1').update(b64).digest('hex') : ''}`).digest('hex');
-  if (cache.has(key)) return cache.get(key);
+  if (cache.has(key)) return withPager(cache.get(key));
 
   const now = Date.now();
   if (day.resetAt <= now) { day.count = 0; day.resetAt = now + 24 * 3600_000; }
@@ -355,7 +363,7 @@ async function search(body, FEEDS, apiKey) {
   const budget = maxPrice || minPrice;
   const priceHint = maxPrice ? `${minPrice || Math.round(maxPrice * 0.35)}–${maxPrice} €` : minPrice ? `${minPrice}–${minPrice * 4} €` : (q.price || '');
   const seen = new Set(like && like.link ? [String(like.link)] : []);
-  const gather = (phrases, perShop, win = { max: maxPrice, min: minPrice, hint: priceHint }) => {
+  const gather = (phrases, perShop, win = { max: maxPrice, min: minPrice, hint: priceHint }, seenSet = seen) => {
     const cands = [];
     for (const shop of shops) {
       const feed = FEEDS[shop];
@@ -363,7 +371,7 @@ async function search(body, FEEDS, apiKey) {
       const pool = new Map();
       for (const phrase of phrases) {
         const r = (feed.searchMany([{ text: String(phrase).slice(0, 160), alt: q.title, material: q.material || '', price: win.hint, maxPrice: win.max, minPrice: win.min }], budget ? 200 : 80) || [])[0];
-        for (const p of (r && r.results) || []) if (p.link && p.image && !pool.has(p.link) && !seen.has(p.link)) pool.set(p.link, p);
+        for (const p of (r && r.results) || []) if (p.link && p.image && !pool.has(p.link) && !seenSet.has(p.link)) pool.set(p.link, p);
       }
       const seenModel = new Set();
       const list = [...pool.values()]
@@ -379,7 +387,7 @@ async function search(body, FEEDS, apiKey) {
     const rank = new Map();
     cands.forEach(c => { const k = c.shop; rank.set(k, (rank.get(k) || 0) + 1); c.n = rank.get(k); });
     const mixed = cands.sort((a, b) => (b.lex - a.lex) || (a.n - b.n) || (order.get(a.shop) - order.get(b.shop))).slice(0, MAX_CANDIDATES);
-    mixed.forEach(c => seen.add(c.link));
+    mixed.forEach(c => seenSet.add(c.link));
     return mixed;
   };
   const mixed = gather(q.queries.slice(0, 3), shop => PER_SHOP[shop] || 6);
@@ -455,54 +463,59 @@ async function search(body, FEEDS, apiKey) {
   // More to browse: good finds that did not fit, then the next pieces from
   // the feeds (not seen yet), ranked the same way, 16 at a time.
   const shownLinks = new Set(results.map(p => p.link));
-  let leftover = good.filter(p => !shownLinks.has(p.link));
-  let rounds = 0, done = false;
+  const baseSeen = new Set(seen);
+  const firstLeft = good.filter(p => !shownLinks.has(p.link));
   const pub = p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice > p.price ? p.oldPrice : 0, image: p.image, image2: p.image2, link: p.link, score: p.score });
-  const token = crypto.randomBytes(9).toString('base64url');
-  // One page: good finds left over, topped up from the feeds. Two batches are
-  // gathered and ranked at the same time, so a page needs one or two rounds.
-  const compute = async () => {
-    const t0 = Date.now();
-    const type = String(q.queries[0] || q.title).split(/\s+/)[0];
-    while (leftover.length < 16 && !done && rounds < 8) {
-      const batches = [];
-      for (let k = 0; k < 2; k++) {
-        rounds++;
-        const phrases = rounds <= 2 ? q.queries.slice(0, 3) : [...new Set([...q.queries.slice(0, 3), q.colour ? `${type} ${q.colour}` : type, q.title])];
-        const batch = gather(phrases, shop => PER_SHOP[shop] || 6);
-        if (batch.length) batches.push(batch);
+  const makePager = () => {
+    const token = crypto.randomBytes(9).toString('base64url');
+    const mySeen = new Set(baseSeen);
+    let leftover = firstLeft.slice(), rounds = 0, done = false;
+    // One page: good finds left over, topped up from the feeds. Two batches are
+    // gathered and ranked at the same time, so a page needs one or two rounds.
+    const compute = async () => {
+      const t0 = Date.now();
+      const type = String(q.queries[0] || q.title).split(/\s+/)[0];
+      while (leftover.length < 16 && !done && rounds < 8) {
+        const batches = [];
+        for (let k = 0; k < 2; k++) {
+          rounds++;
+          const phrases = rounds <= 2 ? q.queries.slice(0, 3) : [...new Set([...q.queries.slice(0, 3), q.colour ? `${type} ${q.colour}` : type, q.title])];
+          const batch = gather(phrases, shop => PER_SHOP[shop] || 6, undefined, mySeen);
+          if (batch.length) batches.push(batch);
+        }
+        if (!batches.length) { done = true; break; }
+        const sc = (await Promise.all(batches.map(rankList))).flat().filter(p => p.score >= 6).sort((a, b) => b.score - a.score);
+        leftover = leftover.concat(sc);
+        if (!sc.length) done = true;
       }
-      if (!batches.length) { done = true; break; }
-      const sc = (await Promise.all(batches.map(rankList))).flat().filter(p => p.score >= 6).sort((a, b) => b.score - a.score);
-      leftover = leftover.concat(sc);
-      if (!sc.length) done = true;
-    }
-    const page = leftover.slice(0, 16);
-    leftover = leftover.slice(16);
-    const more = leftover.length || !done ? token : null;
-    if (!more) pages.delete(token);
-    console.log(`[search] mehr "${(text || 'photo').slice(0, 30)}" → +${page.length} (Runde ${rounds}) · ${Math.round((Date.now() - t0) / 100) / 10}s`);
-    return { results: page.map(pub), more };
-  };
-  // The next page is prepared as soon as one is handed out, so the
-  // following click shows it at once.
-  let pending = null;
-  const next = () => {
-    const p = pending || compute();
-    pending = null;
-    return p.then(r => { if (r.more) pending = compute().catch(() => ({ results: [], more: null })); return r; });
-  };
-  const canMore = good.length >= 10 && !shownOver;
-  if (canMore) {
+      const page = leftover.slice(0, 16);
+      leftover = leftover.slice(16);
+      const more = leftover.length || !done ? token : null;
+      if (!more) pages.delete(token);
+      console.log(`[search] mehr "${(text || 'photo').slice(0, 30)}" → +${page.length} (Runde ${rounds}) · ${Math.round((Date.now() - t0) / 100) / 10}s`);
+      return { results: page.map(pub), more };
+    };
+    // The next page is prepared as soon as one is handed out, so the
+    // following click shows it at once.
+    let pending = null;
+    const next = () => {
+      const p = pending || compute();
+      pending = null;
+      return p.then(r => { if (r.more) pending = compute().catch(() => ({ results: [], more: null })); return r; });
+    };
     pages.set(token, { next, at: Date.now() });
     if (pages.size > 200) pages.delete(pages.keys().next().value);
-  }
-  const out = { query, source: source && { title: source.title, host: source.host }, limited: !!(source && source.blocked), results, weak: !nearly.length && !shownOver, note, more: canMore ? token : null };
+    return token;
+  };
+  // more pages when there are enough good finds (a few more than one page)
+  const canMore = good.length >= 8 && !shownOver;
+  const out = { query, source: source && { title: source.title, host: source.host }, limited: !!(source && source.blocked), results, weak: !nearly.length && !shownOver, note, more: null };
   if (body && body.debug) out.debug = { queries: q.queries, group: q.group, scored: scored.map(p => [p.shop, p.title.slice(0, 50), p.price, p.lex, p.score]) };
+  if (canMore) out.pager = makePager;
   cache.set(key, out);
   if (cache.size > 300) cache.delete(cache.keys().next().value);
   console.log(`[search] "${(text || source?.title || 'photo').slice(0, 40)}" → ${q.queries.join(' | ')} → ${mixed.length} cands (lex ${mixed.map(c => c.lex).join(',')}), ${good.length} good${round2 || scored.length > mixed.length ? ` (2. Runde +${round2})` : ''}${maxPrice ? ` ≤${maxPrice}€` : ''}${over.length ? `, +${over.length} über Budget` : ''} · ${Math.round((Date.now() - now) / 100) / 10}s (rank ${Math.round((T.ranked - T.understood) / 100) / 10}s${T.extra ? `, extra ${Math.round((T.extra - T.ranked) / 100) / 10}s` : ''})`);
-  return out;
+  return withPager(out);
 }
 
 // ── Demo searches for the search page (computed here, refreshed, free for visitors) ──

@@ -26,13 +26,13 @@ const pages = new Map();                  // "Mehr anzeigen": token -> { next, a
 
 // Which shops carry which kind of piece
 const SHOPS_FOR = {
-  teppich: ['teppichde', 'rugvista', 'otto'],
-  leuchte: ['otto', 'lampenwelt', 'hoeffner', 'casamoro'],
-  deko: ['otto', 'casamoro', 'hoeffner'],
-  textil: ['otto', 'hoeffner', 'casamoro'],
-  moebel: ['otto', 'hoeffner'],
+  teppich: ['teppichde', 'rugvista', 'otto', 'ikea'],
+  leuchte: ['otto', 'lampenwelt', 'ikea', 'hoeffner', 'casamoro'],
+  deko: ['otto', 'ikea', 'casamoro', 'hoeffner'],
+  textil: ['otto', 'ikea', 'hoeffner', 'casamoro'],
+  moebel: ['otto', 'ikea', 'hoeffner'],
 };
-const PER_SHOP = { otto: 16, hoeffner: 10, lampenwelt: 10, casamoro: 9, teppichde: 9, rugvista: 9 };
+const PER_SHOP = { otto: 16, ikea: 10, hoeffner: 10, lampenwelt: 10, casamoro: 9, teppichde: 9, rugvista: 9 };
 const MAX_CANDIDATES = 24;
 const RANK_BATCH = 8;                     // pictures per Gemini scoring call (run in parallel)
 const WIDEN_BELOW = 8;                    // fewer good finds than this: a second, wider round
@@ -282,7 +282,7 @@ async function search(body, FEEDS, apiKey) {
   const like = body && body.like && typeof body.like === 'object' ? body.like : null;
   if (like && !b64) {
     const u = String(like.image || '').slice(0, 600);
-    if (/^https:\/\/([\w-]+\.)*(otto\.de|hoeffner\.de|rugvista\.net|teppich\.de|casa-moro\.de|productserve\.com|awin1\.com|shopify\.com)\//.test(u)) {
+    if (/^https:\/\/([\w-]+\.)*(otto\.de|ikea\.com|hoeffner\.de|rugvista\.net|teppich\.de|casa-moro\.de|productserve\.com|awin1\.com|shopify\.com)\//.test(u)) {
       const img = await fetchImage(u);
       if (img) { b64 = img.data; likeMime = img.mime_type; }
     }

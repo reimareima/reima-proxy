@@ -245,9 +245,6 @@ app.post('/products', (req, res) => {
   res.json({ ready: true, results });
 });
 
-// IKEA category counts (to tune ikea-match.js rules)
-app.get('/ikea/cats', (req, res) => res.json(ikea.categories() || []));
-
 // ─── PARTNERSHOP PRICES ───────────────────────────────────────────
 // The /shop pages list hand-picked products with the price they had when
 // picked. This returns today's price, or null when a product is gone, so

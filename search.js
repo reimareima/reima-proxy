@@ -32,7 +32,9 @@ const SHOPS_FOR = {
   textil: ['otto', 'ikea', 'hoeffner', 'casamoro'],
   moebel: ['otto', 'ikea', 'hoeffner'],
 };
-const PER_SHOP = { otto: 16, ikea: 10, hoeffner: 10, lampenwelt: 10, casamoro: 9, teppichde: 9, rugvista: 9 };
+// All shops on equal terms: the same number of candidates each, and the
+// order below never decides; the best match (words, then picture) wins.
+const PER_SHOP = { otto: 12, ikea: 12, hoeffner: 12, lampenwelt: 12, casamoro: 12, teppichde: 12, rugvista: 12 };
 const MAX_CANDIDATES = 24;
 const RANK_BATCH = 8;                     // pictures per Gemini scoring call (run in parallel)
 const WIDEN_BELOW = 8;                    // fewer good finds than this: a second, wider round
@@ -382,11 +384,12 @@ async function search(body, FEEDS, apiKey) {
         .slice(0, perShop(shop));
       for (const { p, lex: l } of list) cands.push({ shop, lex: l, title: p.title, price: p.price, oldPrice: p.oldPrice || 0, image: p.image, image2: p.image2, link: p.link });
     }
-    // Best word matches first, shops mixed within the same score
-    const order = new Map(shops.map((s, i) => [s, i]));
+    // Best word matches first, shops mixed within the same score; on a full
+    // tie a neutral coin (hash of the link) decides, never the shop
     const rank = new Map();
     cands.forEach(c => { const k = c.shop; rank.set(k, (rank.get(k) || 0) + 1); c.n = rank.get(k); });
-    const mixed = cands.sort((a, b) => (b.lex - a.lex) || (a.n - b.n) || (order.get(a.shop) - order.get(b.shop))).slice(0, MAX_CANDIDATES);
+    const coin = l => { let h = 0; for (let i = 0; i < l.length; i++) h = (h * 31 + l.charCodeAt(i)) | 0; return h; };
+    const mixed = cands.sort((a, b) => (b.lex - a.lex) || (a.n - b.n) || (coin(a.link) - coin(b.link))).slice(0, MAX_CANDIDATES);
     mixed.forEach(c => seenSet.add(c.link));
     return mixed;
   };

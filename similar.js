@@ -29,8 +29,8 @@ async function model(apiKey) {
 }
 const MIN_SCORE = 8;
 const IDEA_SCORE = 6;          // 6 = same kind of product, different look            // 8 = a shopper would accept it as that piece
-const PER_SHOP = { otto: 10 };  // candidates per shop, others DEFAULT_PER_SHOP
-const DEFAULT_PER_SHOP = 3;
+const PER_SHOP = {};            // candidates per shop: all shops equal (DEFAULT_PER_SHOP)
+const DEFAULT_PER_SHOP = 4;
 const MAX_CANDIDATES = 14;
 const MAX_ITEMS = 8;
 const DAY_CAP = 4000;           // item checks per day (cost guard, ~0.1 ct each)

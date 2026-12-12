@@ -41,6 +41,7 @@ const day = { count: 0, resetAt: 0 };
 // A smaller version of the product photo: fewer tokens, faster download
 function smallImage(u) {
   u = String(u || '');
+  if (/ikea\.com\//.test(u)) return u.replace(/\?.*$/, '') + '?f=xxs';
   if (/i\.otto\.de\//.test(u)) return u.replace(/\?.*$/, '') + '?w=200&h=200';
   if (/media\.hoeffner\.de\/medias\/(medium|zoom)\//.test(u)) return u.replace(/\/medias\/(medium|zoom)\//, '/medias/small/');
   if (/[?&]width=\d+/.test(u)) return u.replace(/([?&]width=)\d+/, '$1300');

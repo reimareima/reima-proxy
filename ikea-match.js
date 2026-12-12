@@ -10,9 +10,120 @@
 const { buildIndex: hBuild, search: hSearch } = require('./hoeffner-match');
 const { colourOf } = require('./otto-match');
 
-const IKEA_RULES = [];
-const IKEA_EXCLUDE = /außen|aussen|garten|outdoor|solar|büro|buero/;
-const KEEP_RE = /./;
+const S = 'Sofas & Sessel > ';
+const T = 'Tische & Stühle > ';
+const B = 'Betten & Matratzen > ';
+const A = 'Aufbewahrung & Schränke > ';
+const BE = A + 'Schrank- & Regalsysteme > BESTÅ Schranksystem > ';
+const LL = 'Beleuchtung > Lampen & Leuchten > ';
+const DL = 'Beleuchtung > Dekoleuchten > ';
+const D = 'Dekoration > ';
+const X = 'Textilien & Teppiche > ';
+const RUG = X + 'Teppiche > ';
+const V = 'Vorhänge & Rollos > ';
+const P = 'Pflanzen & Pflanzentöpfe > ';
+const all = (base, names) => names.map(n => base + n);
+
+const IKEA_RULES = [
+  // ── Specific first
+  [/lichterkette/,                                  [DL + 'LED-Lichterketten']],
+  [/led.?kerze|flammenlose/,                        [D + 'Kerzen & Kerzenhalter > LED-Kerzen']],
+  [/kunst(pflanze|baum|blume)|künstliche?r?s? |pflanze|zimmerpflanze|olivenbaum|monstera|ficus|palme/, [P + 'Pflanzen & Blumen > Kunstpflanzen & -blumen']],
+  [/übertopf|blumentopf|pflanztopf|pflanzkübel/,    [P + 'Blumentöpfe & Übertöpfe > Blumentöpfe für drinnen']],
+  [/blumenständer|pflanzenständer/,                 [P + 'Blumentöpfe & Übertöpfe > Pflanzenrollwagen & Blumenständer']],
+  [/standspiegel|ganzkörperspiegel|bodenspiegel/,   [D + 'Spiegel > Standspiegel', D + 'Spiegel > Große Spiegel']],
+
+  // ── Lighting
+  [/schreibtischlampe|schreibtischleuchte|arbeitsleuchte|klemmleuchte/, [LL + 'Arbeitsleuchten']],
+  [/nachttischlampe|tischlampe|tischleuchte|leselampe/, [LL + 'Tischleuchten', DL + 'Tischleuchten & Dekolichter@0.6']],
+  [/stehlampe|stehleuchte|bogenlampe|deckenfluter|standleuchte/, [LL + 'Standleuchten']],
+  [/pendel|hängelampe|hängeleuchte|esstischlampe|kronleuchter/, [LL + 'Deckenbeleuchtung > Hängeleuchten & Hängelampen', LL + 'Deckenbeleuchtung@0.7']],
+  [/deckenstrahler|strahler|spots?\b/,              [LL + 'Spots']],
+  [/deckenlampe|deckenleuchte/,                     [LL + 'Deckenbeleuchtung']],
+  [/wandlampe|wandleuchte/,                         [LL + 'Wandleuchten']],
+  [/lampenschirm/,                                  [LL + 'Schirme & Leuchtenfüße']],
+  [/laterne|windlicht/,                             [D + 'Kerzen & Kerzenhalter > Laternen & Windlichter']],
+
+  // ── Rugs
+  [/fußmatte|türmatte|fussmatte/,                   [RUG + 'Fußmatten']],
+  [/läufer/,                                        [RUG + 'Läufer und Kleine Teppiche']],
+  [/fell/,                                          [RUG + 'Schaffelle, Kuhfelle & Kunstfelle']],
+  [/runder teppich|teppich rund/,                   [RUG + 'Runde Teppiche', RUG + 'Mittelgroße & große Teppiche@0.6']],
+  [/teppich/,                                       [RUG + 'Mittelgroße & große Teppiche', RUG + 'Handgearbeitete Teppiche', RUG + 'Runde Teppiche@0.6', RUG + 'Läufer und Kleine Teppiche@0.5']],
+
+  // ── Textiles
+  [/tagesdecke|bettüberwurf/,                       [X + 'Schlafzimmertextilien > Tagesdecken & Bettüberwürfe']],
+  [/bettwäsche|bettbezug/,                          [X + 'Schlafzimmertextilien > Bettwäsche & Bettbezüge']],
+  [/stuhlkissen|sitzkissen|sitzauflage/,            [X + 'Sitzkissen & Stuhlkissen']],
+  [/kissen/,                                        [X + 'Kissen & Kissenbezüge > Dekokissen & Sofakissen', X + 'Kissen & Kissenbezüge > Kissenhüllen@0.8']],
+  [/decke|plaid|überwurf/,                          [X + 'Kuscheldecken & Plaids']],
+  [/plissee|rollo|jalousie/,                        [V + 'Rollos & Plissees']],
+  [/vorhang|vorhänge|gardine|ösenschal|schlaufenschal/, all(V + 'Gardinen & Gardinenschals > ', ['Blickdichte Vorhänge', 'Transparente Gardinen', 'Abdunkelnde Vorhänge', 'Verdunkelungsvorhänge@0.7'])],
+
+  // ── Seating
+  [/pouf|sitzpouf|sitzwürfel/,                      [S + 'Hocker & Fußhocker > Poufs & Stoffhocker', S + 'Hocker & Fußhocker > Hocker & Fußhocker, Leder- & Kunstleder@0.7']],
+  [/fußhocker|polsterhocker/,                       all(S + 'Hocker & Fußhocker > ', ['Poufs & Stoffhocker', 'Hocker & Fußhocker, Leder- & Kunstleder', 'Hocker, Rattan@0.7'])],
+  [/barhocker|tresenhocker/,                        [T + 'Bartische & -stühle > Barhocker & Barstuhl']],
+  [/hocker/,                                        [T + 'Hocker', S + 'Hocker & Fußhocker@0.7']],
+  [/relaxsessel|fernsehsessel|tv-sessel/,           [S + 'Sessel > Relaxsessel & Fernsehsessel']],
+  [/rattansessel|korbsessel/,                       [S + 'Sessel > Korb- & Rattansessel']],
+  [/ledersessel/,                                   [S + 'Sessel > Leder- & Kunstledersessel']],
+  [/sessel/,                                        all(S + 'Sessel > ', ['Sessel, Textil', 'Loungesessel', 'Leder- & Kunstledersessel@0.8', 'Korb- & Rattansessel@0.7'])],
+  [/recamiere|récamière|ottomane|chaiselongue/,     [S + 'Récamieren', S + 'Sofas > Sofas mit Récamieren@0.8']],
+  [/schlafsofa|schlafcouch|bettsofa/,               [S + 'Schlafsofas']],
+  [/ecksofa|eckcouch|l-sofa|l-form|wohnlandschaft|u-sofa/, [S + 'Sofas > Ecksofas', S + 'Sofas > Sofas mit Récamieren@0.7']],
+  [/(?<!\d\s?-\s?)2[\s-]?sitzer(?!\s?-\s?\d)|zweisitzer/, [S + 'Sofas > 2er-Sofas', S + 'Sofas > 3er-Sofas@0.6']],
+  [/(?<!\d\s?-\s?)3[\s-]?sitzer|dreisitzer/,        [S + 'Sofas > 3er-Sofas', S + 'Sofas > 2er-Sofas@0.6']],
+  [/sofa|couch(?!tisch)/,                           [S + 'Sofas > 3er-Sofas', S + 'Sofas > 2er-Sofas', S + 'Sofas > Sofas mit Récamieren@0.7', S + 'Sofas > Ecksofas@0.5']],
+  [/sitzbank|bank\b|bänke/,                         all(T + 'Sitzbänke > ', ['Esszimmerbänke', 'Flurbänke', 'Sitzbänke mit Stauraum', 'Bettbänke@0.7'])],
+  [/esszimmerstuhl|polsterstuhl|armlehnstuhl|holzstuhl|stuhl|stühle/, [T + 'Esszimmermöbel > Esszimmerstühle']],
+
+  // ── Beds
+  [/boxspring/,                                     [B + 'Betten > Boxspringbetten']],
+  [/polsterbett/,                                   [B + 'Betten > Polsterbetten']],
+  [/tagesbett|daybett|gästebett/,                   [B + 'Betten > Gäste- & Tagesbetten']],
+  [/kopfteil/,                                      [B + 'Bett-Kopfteile']],
+  [/bettgestell|bettrahmen|bett\b|doppelbett|holzbett|metallbett/, all(B + 'Betten > ', ['Doppelbetten', 'Betten mit Stauraum', 'Polsterbetten@0.8', 'Einzelbetten@0.6'])],
+
+  // ── Tables
+  [/nachttisch|nachtschrank|nachtkonsole/,          [A + 'Kommoden & Schubladenschränke > Nachttische & Beistelltische']],
+  [/schminktisch|frisiertisch/,                     [A + 'Kommoden & Schubladenschränke > Schminktische']],
+  [/couchtisch|sofatisch|wohnzimmertisch/,          [T + 'Wohnzimmertische > Couchtische']],
+  [/beistelltisch|satztisch/,                       [T + 'Wohnzimmertische > Beistelltische', T + 'Wohnzimmertische > Satztische', A + 'Kommoden & Schubladenschränke > Nachttische & Beistelltische@0.6']],
+  [/bartisch|stehtisch/,                            [T + 'Bartische & -stühle']],
+  [/esstisch|küchentisch|esszimmertisch/,           [T + 'Esszimmermöbel > Esstische', T + 'Tische > Runde Esstische', T + 'Tische > Klapp- & Ausziehtische@0.8']],
+  [/\btische?\b|(holz|glas|marmor|runder?|ovaler?)tisch/, [T + 'Esszimmermöbel > Esstische', T + 'Wohnzimmertische > Couchtische@0.7', T + 'Wohnzimmertische > Beistelltische@0.7']],
+
+  // ── Storage
+  [/vitrine/,                                       [BE + 'BESTÅ Vitrinen']],
+  [/lowboard|tv-board|tv-bank|tv-schrank|fernsehschrank|tv-möbel/, [BE + 'BESTÅ TV-Bänke']],
+  [/sideboard|anrichte|highboard/,                  [A + 'Sideboards & Beistelltische > Sideboards, Büfetts & Anrichten', BE + 'BESTÅ Sideboards & Kommoden']],
+  [/wohnwand|schrankwand/,                          [BE + 'BESTÅ Wohn- & Regalwände']],
+  [/kommode/,                                       [A + 'Kommoden & Schubladenschränke > Kommoden', BE + 'BESTÅ Sideboards & Kommoden@0.7']],
+  [/kleiderschrank/,                                [A + 'Kleiderschränke > Einzelschränke', A + 'Kleiderschränke > Drehtürenschränke']],
+  [/wandregal|hängeregal|wandboard/,                [A + 'Regale & Allzweckregale > Wandregale']],
+  [/raumteiler/,                                    [A + 'Raumteiler', A + 'Regale & Allzweckregale > Würfelregale@0.7']],
+  [/bücherregal|standregal|regal/,                  all(A + 'Regale & Allzweckregale > ', ['Bücherregale', 'Standregale', 'Würfelregale@0.7', 'Wandregale@0.6'])],
+  [/garderobenständer|kleiderständer/,              ['Organizer & Ordnungshelfer > Kleiderschrank Organizer & Ordnungssysteme > Kleiderständer & Garderobenständer']],
+  [/schuhschrank/,                                  ['Organizer & Ordnungshelfer > Kleiderschrank Organizer & Ordnungssysteme > Schuhschränke']],
+  [/korb|körbe/,                                    ['Organizer & Ordnungshelfer > Boxen & Körbe > Körbe']],
+
+  // ── Decor
+  [/spiegel/,                                       all(D + 'Spiegel > ', ['Wandspiegel', 'Große Spiegel', 'Runde Spiegel', 'Standspiegel@0.6'])],
+  [/wanduhr|\buhr\b/,                               [D + 'Uhren > Wand- & Tischuhren']],
+  [/bilderrahmen/,                                  [D + 'Rahmen, Bilder & Gemälde > Bilder- & Fotorahmen']],
+  [/poster|kunstdruck|wandbild|\bbild\b|bilder\b|gemälde|leinwand/, [D + 'Rahmen, Bilder & Gemälde > Bilder mit Rahmen & Bilder-Sets', D + 'Rahmen, Bilder & Gemälde > Poster & Plakate']],
+  [/vase/,                                          [D + 'Vasen & Schalen > Vasen']],
+  [/schale|schüssel/,                               [D + 'Vasen & Schalen > Schüsseln & Schalen']],
+  [/kerzenständer|kerzenhalter|kerzenleuchter|teelicht/, [D + 'Kerzen & Kerzenhalter > Kerzenständer']],
+  [/duftkerze/,                                     [D + 'Kerzen & Kerzenhalter > Duftkerzen']],
+  [/kerze/,                                         [D + 'Kerzen & Kerzenhalter > Kerzen, unparfümiert', D + 'Kerzen & Kerzenhalter > Duftkerzen@0.7']],
+  [/skulptur|figur|deko/,                           [D + 'Deko-Accessoires']],
+];
+const IKEA_EXCLUDE = /^(?!.*(kunst|künstlich)).*(\bkamin|vinyl|laminat|parkett|fliese|tapete|wandfarbe|teppichboden|glühbirne|leuchtmittel|kabel|außen|aussen|garten|outdoor|solar|büro|buero)/;
+// Every category a rule can return; rows outside them aren't kept
+const KEEP = IKEA_RULES.flatMap(r => r[1].map(p => p.split('@')[0]));
+const keep = path => KEEP.some(k => path === k || path.startsWith(k + ' > '));
 
 const fieldsOf = p => { const f = {}; for (const x of p.fields || []) f[x.name] = x.value; return f; };
 
@@ -20,7 +131,7 @@ function shapeRow(p, seen, cats) {
   const f = fieldsOf(p);
   const path = String(f.category_type || (p.categories || []).map(c => c.name).join(' > ')).replace(/\s+/g, ' ').trim();
   if (cats) cats.set(path, (cats.get(path) || 0) + 1);
-  if (!KEEP_RE.test(path)) return null;
+  if (!keep(path)) return null;
   const o = (p.offers || [])[0];
   if (!o || (o.availability && !/in stock/i.test(o.availability))) return null;
   const price = parseFloat(((o.priceHistory || [])[0] || {}).price?.value) || 0;
@@ -39,7 +150,7 @@ function shapeRow(p, seen, cats) {
     colour,
     custom_2: [f.color, f.material].filter(Boolean).join(' '),
     description: String(p.description || '').slice(0, 400),
-    aw_image_url: (p.productImage || {}).url || f.image_link_thumb || '',
+    aw_image_url: String((p.productImage || {}).url || f.image_link_thumb || '').replace(/\?.*$/, '') + '?f=s',
     aw_deep_link: o.productUrl,
     delivery_time: '',
   };

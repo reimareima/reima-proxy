@@ -13,10 +13,11 @@ const rugvista = require('./rugvista-feed');
 const casamoro = require('./casamoro-feed');
 const otto = require('./otto-feed');
 const lampenwelt = require('./lampenwelt-feed');
+const ikea = require('./ikea-feed');
 const { similar } = require('./similar');
 const { search, startDemos, getDemos } = require('./search');
 // Product feeds by shop key (the frontend's SHOPS keys)
-const FEEDS = { hoeffner, teppichde: teppich, rugvista, casamoro, otto, lampenwelt };
+const FEEDS = { hoeffner, teppichde: teppich, rugvista, casamoro, otto, lampenwelt, ikea };
 
 const app = express();
 
@@ -203,6 +204,7 @@ app.get('/health', (req, res) => {
     casamoro_feed: casamoro.status(),
     otto_feed: otto.status(),
     lampenwelt_feed: lampenwelt.status(),
+    ikea_feed: ikea.status(),
   });
 });
 
@@ -242,6 +244,9 @@ app.post('/products', (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ ready: true, results });
 });
+
+// IKEA category counts (to tune ikea-match.js rules)
+app.get('/ikea/cats', (req, res) => res.json(ikea.categories() || []));
 
 // ─── PARTNERSHOP PRICES ───────────────────────────────────────────
 // The /shop pages list hand-picked products with the price they had when
@@ -409,6 +414,7 @@ casamoro.load();
 // OTTO last: the biggest download, the others are ready before it
 setTimeout(() => otto.load(), 30_000);
 setTimeout(() => lampenwelt.load(), 60_000);
+setTimeout(() => ikea.load(), 90_000);
 if (GEMINI_KEY) startDemos(FEEDS, GEMINI_KEY, () => otto.status().ready && hoeffner.status().ready);
 
 app.listen(PORT, () => {

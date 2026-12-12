@@ -125,6 +125,25 @@ const IKEA_EXCLUDE = /^(?!.*(kunst|künstlich)).*(\bkamin|vinyl|laminat|parkett|
 const KEEP = IKEA_RULES.flatMap(r => r[1].map(p => p.split('@')[0]));
 const keep = path => KEEP.some(k => path === k || path.startsWith(k + ' > '));
 
+// IKEA sells many parts in the same categories (a BILLY shelf board, a
+// sofa corner element, a table top). The product type is the first word
+// after the name in capitals ("LÅDMAKARE Boden ..."): parts are skipped.
+const PART = /^(böden|boden|einlegeb\w*|zwischenb\w*|deckplatte\w*|sockel\w*|ansatz\w*|sitzschale\w*|tischplatte\w*|platte\w*|gestell\w*|untergestell\w*|beine?|bein\w*|fuß|füße|\w*element\w*|bezug\w*|\w*bezüge|\w*bezug|griff\w*|knopf\w*|knöpfe|scharnier\w*|schublade\w*|korpus\w*|front\w*|tür|türen|glastür\w*|zubehör|halterung\w*|kabel\w*|glühbirne\w*|leuchtmittel|rückwand\w*|kopfstütze\w*|armlehne\w*|rückenkissen|lattenrost\w*|matratze\w*|kleiderstange\w*|aufhängung\w*|schiene\w*|wandschiene\w*|innenkissen|füllung\w*|ersatz\w*|verbindungs\w*|abdeckung\w*|schutzbezug\w*|schonbezug\w*|polster\w*)$/i;
+const KEEP_TYPE = /^(kissenbezug|kissenbezüge|bettwäsche\w*)$/i;
+function typeWord(title) {
+  const w = String(title).split(/\s+/).find(x => /[a-zäöüß]/.test(x) && !/^\d/.test(x));
+  return w ? w.replace(/[^A-Za-zÄÖÜäöüß-]/g, '') : '';
+}
+// "SÖDERHAMN 3er-Sofa Gunnared beige Gunnared beige": the colour comes twice
+function tidy(t) {
+  t = String(t).replace(/\s+/g, ' ').trim();
+  for (let n = 4; n >= 1; n--) {
+    const w = t.split(' ');
+    if (w.length >= 2 * n && w.slice(-n).join(' ') === w.slice(-2 * n, -n).join(' ')) return w.slice(0, -n).join(' ');
+  }
+  return t;
+}
+
 const fieldsOf = p => { const f = {}; for (const x of p.fields || []) f[x.name] = x.value; return f; };
 
 function shapeRow(p, seen, cats) {
@@ -136,7 +155,10 @@ function shapeRow(p, seen, cats) {
   if (!o || (o.availability && !/in stock/i.test(o.availability))) return null;
   const price = parseFloat(((o.priceHistory || [])[0] || {}).price?.value) || 0;
   if (!price) return null;
-  const title = String(p.shortDescription || p.name || '').replace(/^IKEA\s+/i, '').trim();
+  const title = tidy(String(p.shortDescription || p.name || '').replace(/^IKEA\s+(?!PS\b)/i, ''));
+  const type = typeWord(title);
+  if (PART.test(type) && !KEEP_TYPE.test(type)) return null;
+  if (/für draußen|outdoor|garten/i.test(title)) return null;
   const colour = colourOf(f.color || '', title);
   const key = `${title.toLowerCase()}`;
   if (seen.has(key)) return null;

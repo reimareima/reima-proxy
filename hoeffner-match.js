@@ -89,7 +89,7 @@ const TYPE_RULES = [
   [/hocker/,                                        ['Hocker=', 'Hocker > Sitzpouf@0.6']],
   [/ohrensessel/,                                   [SESSEL + 'Ohrensessel']],
   [/relaxsessel|fernsehsessel|tv-sessel|liegesessel/, [SESSEL + 'Relaxsessel', SESSEL + 'Fernsehsessel']],
-  [/schaukelsessel/,                                [SESSEL + 'Schaukelsessel']],
+  [/schaukelsessel|schaukelstuhl/,                  [SESSEL + 'Schaukelsessel', SESSEL + 'Relaxsessel@0.5'], /schaukel/],
   [/drehsessel/,                                    [SESSEL + 'Drehsessel']],
   [/schlafsessel/,                                  [SESSEL + 'Schlafsessel']],
   [/rattansessel|korbsessel|rattanstuhl/,           ['Stühle > Rattanstühle', SESSEL + 'Lounge Sessel@0.6', SESSEL + 'Cocktailsessel@0.6']],

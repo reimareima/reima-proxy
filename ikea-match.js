@@ -100,7 +100,7 @@ const IKEA_RULES = [
   [/beistelltisch|satztisch/,                       [T + 'Wohnzimmertische > Beistelltische', T + 'Wohnzimmertische > Satztische', A + 'Kommoden & Schubladenschränke > Nachttische & Beistelltische@0.6']],
   [/bartisch|stehtisch|theke|tresen/,               [T + 'Bartische & -stühle > Theken', T + 'Bartische & -stühle > Bartische mit Hocker@0.7']],
   [/ausziehtisch|klapptisch|esstisch ausziehbar/,   [T + 'Tische > Klapp- & Ausziehtische', T + 'Esszimmermöbel > Esstische@0.6']],
-  [/esstisch|küchentisch|esszimmertisch/,           [T + 'Esszimmermöbel > Esstische', T + 'Tische > Runde Esstische', T + 'Tische > Klapp- & Ausziehtische@0.5']],
+  [/esstisch|küchentisch|esszimmertisch/,           [T + 'Esszimmermöbel > Esstische', T + 'Tische > Runde Esstische', T + 'Tische > Klapp- & Ausziehtische@0.5'], /^(?!.*(klapptisch|klappbar)).*/],
   [/\btische?\b|(holz|glas|marmor|runder?|ovaler?)tisch/, [T + 'Esszimmermöbel > Esstische', T + 'Wohnzimmertische > Couchtische@0.7', T + 'Wohnzimmertische > Beistelltische@0.7']],
 
   // ── Storage
@@ -143,7 +143,7 @@ const keep = path => KEEP.some(k => path === k || path.startsWith(k + ' > '));
 // IKEA sells many parts in the same categories (a BILLY shelf board, a
 // sofa corner element, a table top). The product type is the first word
 // after the name in capitals ("LÅDMAKARE Boden ..."): parts are skipped.
-const PART = /^(böden|boden|einlegeb\w*|zwischenb\w*|deckplatte\w*|sockel\w*|ansatz\w*|sitzschale\w*|tischplatte\w*|platte\w*|gestell\w*|untergestell\w*|beine?|bein\w*|fuß|füße|\w*element\w*|bezug\w*|\w*bezüge|\w*bezug|griff\w*|knopf\w*|knöpfe|scharnier\w*|schublade\w*|korpus\w*|front\w*|tür|türen|glastür\w*|zubehör|halterung\w*|kabel\w*|glühbirne\w*|leuchtmittel|rückwand\w*|kopfstütze\w*|armlehne\w*|rückenkissen|lattenrost\w*|\w*matratze\w*|\w*platte\w*|tischbein\w*|deckel\w*|\w*tasche\w*|schuhlöffel|sitzunterlage\w*|\w*schutz|aufsatz\w*|konsole\w*|drahtkorb\w*|\w*boden|\w*böden|regalboden\w*|kleiderstange\w*|aufhängung\w*|schiene\w*|wandschiene\w*|innenkissen|einsatz\w*|einsätze|füllung\w*|ersatz\w*|verbindungs\w*|abdeckung\w*|schutzbezug\w*|schonbezug\w*|polster\w*)$/i;
+const PART = /^(böden|boden|einlegeb\w*|zwischenb\w*|deckplatte\w*|sockel\w*|ansatz\w*|sitzschale\w*|tischplatte\w*|platte\w*|gestell\w*|untergestell\w*|beine?|bein\w*|fuß|füße|\w*element\w*|bezug\w*|\w*bezüge|\w*bezug|griff\w*|knopf\w*|knöpfe|scharnier\w*|schublade\w*|korpus\w*|front\w*|tür|türen|glastür\w*|zubehör|halterung\w*|kabel\w*|glühbirne\w*|leuchtmittel|rückwand\w*|kopfstütze\w*|armlehne\w*|rückenkissen|lattenrost\w*|\w*matratze\w*|\w*platte\w*|tischbein\w*|deckel\w*|\w*tasche\w*|schuhlöffel|sitzunterlage\w*|[\wäöüß]*schutz|fußbodenschutz|aufsatz\w*|konsole\w*|drahtkorb\w*|\w*boden|\w*böden|regalboden\w*|kleiderstange\w*|aufhängung\w*|schiene\w*|wandschiene\w*|innenkissen|einsatz\w*|einsätze|füllung\w*|ersatz\w*|verbindungs\w*|abdeckung\w*|schutzbezug\w*|schonbezug\w*|polster\w*)$/i;
 const KEEP_TYPE = /^(kissenbezug|kissenbezüge|bettwäsche\w*)$/i;
 function typeWord(title) {
   const w = String(title).split(/\s+/).find(x => /[a-zäöüß]/.test(x) && !/^\d/.test(x));

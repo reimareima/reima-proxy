@@ -36,6 +36,17 @@ const SHOPS_FOR = {
 // order below never decides; the best match (words, then picture) wins.
 const PER_SHOP = { otto: 12, ikea: 12, hoeffner: 12, lampenwelt: 12, casamoro: 12, teppichde: 12, rugvista: 12 };
 const MAX_CANDIDATES = 24;
+// A neutral tie-breaker (hash of the link): never the shop
+const coin = l => { let h = 0; for (let i = 0; i < l.length; i++) h = (h * 31 + l.charCodeAt(i)) | 0; return h; };
+// Same score: the shops take turns (1st of each shop, then 2nd …), so no
+// shop is always on top just because its pieces came first in the pool
+function fairSort(list) {
+  const turn = new Map(), seen = new Map();
+  [...list].sort((a, b) => (b.score - a.score) || (coin(a.link) - coin(b.link))).forEach(p => {
+    const k = `${p.score}|${p.shop}`; seen.set(k, (seen.get(k) || 0) + 1); turn.set(p, seen.get(k));
+  });
+  return list.sort((a, b) => (b.score - a.score) || (turn.get(a) - turn.get(b)) || (coin(a.link) - coin(b.link)));
+}
 const RANK_BATCH = 8;                     // pictures per Gemini scoring call (run in parallel)
 const WIDEN_BELOW = 8;                    // fewer good finds than this: a second, wider round
 
@@ -384,12 +395,13 @@ async function search(body, FEEDS, apiKey) {
         .slice(0, perShop(shop));
       for (const { p, lex: l } of list) cands.push({ shop, lex: l, title: p.title, price: p.price, oldPrice: p.oldPrice || 0, image: p.image, image2: p.image2, link: p.link });
     }
-    // Best word matches first, shops mixed within the same score; on a full
-    // tie a neutral coin (hash of the link) decides, never the shop
+    // Every shop gets the same share of the pool: its 1st best, then every
+    // shop's 2nd best … Word matches only order a shop's own list: OTTO's
+    // long titles repeat the product words and would otherwise fill the
+    // pool before IKEA's short ones ("SANDSBERG Tisch") get a place.
     const rank = new Map();
     cands.forEach(c => { const k = c.shop; rank.set(k, (rank.get(k) || 0) + 1); c.n = rank.get(k); });
-    const coin = l => { let h = 0; for (let i = 0; i < l.length; i++) h = (h * 31 + l.charCodeAt(i)) | 0; return h; };
-    const mixed = cands.sort((a, b) => (b.lex - a.lex) || (a.n - b.n) || (coin(a.link) - coin(b.link))).slice(0, MAX_CANDIDATES);
+    const mixed = cands.sort((a, b) => (a.n - b.n) || (coin(a.link) - coin(b.link))).slice(0, MAX_CANDIDATES);
     mixed.forEach(c => seenSet.add(c.link));
     return mixed;
   };
@@ -445,10 +457,10 @@ async function search(body, FEEDS, apiKey) {
     round2 = sA.filter(p => p.score >= 6).length;
     scored = scored.concat(sA);
     if (scored.filter(p => p.score >= 6).length < 4) over = sB.filter(p => p.score >= 6).map(p => ({ ...p, over: true }));
-    over.sort((a, b) => b.score - a.score || a.price - b.price);
+    fairSort(over);
     T.extra = Date.now() - now;
   }
-  scored.sort((a, b) => b.score - a.score);
+  fairSort(scored);
   const good = scored.filter(p => p.score >= 6);
   const nearly = scored.filter(p => p.score >= 5);
   // Close matches first. Fillers only when there are few, and only near
@@ -487,7 +499,7 @@ async function search(body, FEEDS, apiKey) {
           if (batch.length) batches.push(batch);
         }
         if (!batches.length) { done = true; break; }
-        const sc = (await Promise.all(batches.map(rankList))).flat().filter(p => p.score >= 6).sort((a, b) => b.score - a.score);
+        const sc = (await Promise.all(batches.map(rankList))).flat().filter(p => p.score >= 6); fairSort(sc);
         leftover = leftover.concat(sc);
         if (!sc.length) done = true;
       }

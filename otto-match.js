@@ -68,6 +68,7 @@ const OTTO_RULES = [
   [/nachtlicht/,                                    all(L, ['Nachtlicht', 'LED Nachtlicht'])],
   [/pflanzenlampe|pflanzenleuchte|grow/,            [L + 'Pflanzenlampe']],
   [/lavalampe/,                                     [L + 'Lavalampe']],
+  [/lampe|leuchte|\blicht\b/,                      all(L, ['Tischleuchte', 'Pendelleuchte', 'Stehlampe', 'Deckenleuchte@0.8', 'Wandleuchte@0.6', 'LED Tischleuchte@0.8']), /^(?!.*(solar|garten|außen|lichterkette|leuchtmittel)).*/],
   [/laterne|windlicht/,                             [...all(D + 'Kerzenhalter > ', ['Windlicht', 'Kerzenlaterne', 'Bodenwindlicht']), L + 'LED Laterne@0.6']],
 
   // ── Rugs
@@ -127,7 +128,7 @@ const OTTO_RULES = [
   [/recamiere|récamière|ottomane|chaiselongue/,     all(M + 'Sofas > ', ['Recamiere', 'Ottomane', 'Chaiselongue'])],
   [/schlafsofa|schlafcouch|bettsofa/,               [M + 'Sofas > Schlafsofa']],
   [/wohnlandschaft|u-sofa|u-form/,                  [M + 'Sofas > Wohnlandschaft']],
-  [/big-sofa|bigsofa/,                              [M + 'Sofas > Big-Sofa']],
+  [/big.?sofa/,                              [M + 'Sofas > Big-Sofa']],
   [/ecksofa|eckcouch|l-sofa|l-form/,                [M + 'Sofas > Ecksofa']],
   [/chesterfield/,                                  [M + 'Sofas > Chesterfield-Sofa', M + 'Sessel > Sessel@0.5']],
   [/(?<!\d\s?-\s?)4[\s-]?sitzer|vier[\s-]?sitzer/, all(M + 'Sofas > ', ['Big-Sofa', '3-Sitzer@0.7', 'Sofa@0.7'])],
@@ -166,6 +167,7 @@ const OTTO_RULES = [
   // ── Storage
   [/schwebetür|schiebetür/,                         [M + 'Schränke > Schwebetürenschrank', M + 'Kastenmöbel-Sets > Wohnwand@0.6']],
   [/drehtürenschrank/,                              [M + 'Schränke > Drehtürenschrank', M + 'Schränke > Kleiderschrank@0.8']],
+  [/\bschrank\b|\bschränke\b|hochschrank|mehrzweckschrank/, all(M + 'Schränke > ', ['Hochschrank', 'Kleiderschrank@0.8', 'Drehtürenschrank@0.8', 'Vitrine@0.6', 'Garderobenschrank@0.6'])],
   [/kleiderschrank/,                                all(M + 'Schränke > ', ['Kleiderschrank', 'Drehtürenschrank', 'Schwebetürenschrank'])],
   [/vitrine/,                                       all(M + 'Schränke > ', ['Vitrine', 'Standvitrine', 'Glasvitrine'])],
   [/highboard/,                                     [M + 'Sideboards > Highboard']],

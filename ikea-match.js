@@ -22,6 +22,8 @@ const X = 'Textilien & Teppiche > ';
 const RUG = X + 'Teppiche > ';
 const V = 'Vorhänge & Rollos > ';
 const P = 'Pflanzen & Pflanzentöpfe > ';
+const BM = 'Büromöbel & Gamingmöbel > ';
+const O = 'Organizer & Ordnungshelfer > ';
 const all = (base, names) => names.map(n => base + n);
 
 const IKEA_RULES = [
@@ -65,6 +67,8 @@ const IKEA_RULES = [
   [/fußhocker|polsterhocker/,                       all(S + 'Hocker & Fußhocker > ', ['Poufs & Stoffhocker', 'Hocker & Fußhocker, Leder- & Kunstleder', 'Hocker, Rattan@0.7'])],
   [/barhocker|tresenhocker/,                        [T + 'Bartische & -stühle > Barhocker & Barstuhl']],
   [/hocker/,                                        [T + 'Hocker', S + 'Hocker & Fußhocker@0.7']],
+  [/schaukelstuhl|schaukelsessel/,                  [S + 'Sessel > Sessel, Textil', S + 'Sessel > Loungesessel@0.8']],
+  [/bürostuhl|schreibtischstuhl|drehstuhl|gamingstuhl|gaming-stuhl|chefsessel/, [BM + 'Schreibtischstühle & Bürostühle', BM + 'Gamingmöbel > Gaming-Stühle@0.6', BM + 'Konferenzstühle@0.5']],
   [/relaxsessel|fernsehsessel|tv-sessel/,           [S + 'Sessel > Relaxsessel & Fernsehsessel']],
   [/rattansessel|korbsessel/,                       [S + 'Sessel > Korb- & Rattansessel']],
   [/ledersessel/,                                   [S + 'Sessel > Leder- & Kunstledersessel']],
@@ -74,9 +78,10 @@ const IKEA_RULES = [
   [/ecksofa|eckcouch|l-sofa|l-form|wohnlandschaft|u-sofa/, [S + 'Sofas > Ecksofas', S + 'Sofas > Sofas mit Récamieren@0.7']],
   [/(?<!\d\s?-\s?)2[\s-]?sitzer(?!\s?-\s?\d)|zweisitzer/, [S + 'Sofas > 2er-Sofas', S + 'Sofas > 3er-Sofas@0.6']],
   [/(?<!\d\s?-\s?)3[\s-]?sitzer|dreisitzer/,        [S + 'Sofas > 3er-Sofas', S + 'Sofas > 2er-Sofas@0.6']],
+  [/big.?sofa|4[\s-]?sitzer/,                        [S + 'Sofas > 3er-Sofas', S + 'Sofas > Sofas mit Récamieren@0.8', S + 'Sofas > Ecksofas@0.7']],
   [/sofa|couch(?!tisch)/,                           [S + 'Sofas > 3er-Sofas', S + 'Sofas > 2er-Sofas', S + 'Sofas > Sofas mit Récamieren@0.7', S + 'Sofas > Ecksofas@0.5']],
   [/sitzbank|bank\b|bänke/,                         all(T + 'Sitzbänke > ', ['Esszimmerbänke', 'Flurbänke', 'Sitzbänke mit Stauraum', 'Bettbänke@0.7'])],
-  [/esszimmerstuhl|polsterstuhl|armlehnstuhl|holzstuhl|stuhl|stühle/, [T + 'Esszimmermöbel > Esszimmerstühle']],
+  [/esszimmerstuhl|polsterstuhl|armlehnstuhl|holzstuhl|freischwinger|stuhl|stühle/, [T + 'Esszimmermöbel > Esszimmerstühle']],
 
   // ── Beds
   [/boxspring/,                                     [B + 'Betten > Boxspringbetten']],
@@ -86,29 +91,33 @@ const IKEA_RULES = [
   [/bettgestell|bettrahmen|bett\b|doppelbett|holzbett|metallbett/, all(B + 'Betten > ', ['Doppelbetten', 'Betten mit Stauraum', 'Polsterbetten@0.8', 'Einzelbetten@0.6'])],
 
   // ── Tables
+  [/essgruppe|tischgruppe|sitzgruppe/,              [T + 'Esszimmermöbel > Essgruppen']],
+  [/schreibtisch|arbeitstisch|computertisch|pc-tisch|gamingtisch|gaming-tisch/, all(BM + 'Schreibtische & Arbeitsplätze > ', ['PC-Tische & PC-Schreibtische', 'Höhenverstellbare Schreibtische', 'Schreibtische fürs Büro', 'Schreibtischsysteme > Bürotische & Büroschreibtische > Schreibtischkombinationen', 'Schreibtischsysteme > IDÅSEN System > IDÅSEN Büroschreibtische@0.7', 'Schreibtischsysteme > TROTTEN System > TROTTEN Büroschreibtische@0.7', 'Schreibtischsysteme > MITTZON System > MITTZON Schreibtische@0.6', 'Gaming-Tische@0.6'])],
   [/nachttisch|nachtschrank|nachtkonsole/,          [A + 'Kommoden & Schubladenschränke > Nachttische & Beistelltische']],
   [/schminktisch|frisiertisch/,                     [A + 'Kommoden & Schubladenschränke > Schminktische']],
   [/couchtisch|sofatisch|wohnzimmertisch/,          [T + 'Wohnzimmertische > Couchtische']],
   [/beistelltisch|satztisch/,                       [T + 'Wohnzimmertische > Beistelltische', T + 'Wohnzimmertische > Satztische', A + 'Kommoden & Schubladenschränke > Nachttische & Beistelltische@0.6']],
-  [/bartisch|stehtisch/,                            [T + 'Bartische & -stühle']],
-  [/esstisch|küchentisch|esszimmertisch/,           [T + 'Esszimmermöbel > Esstische', T + 'Tische > Runde Esstische', T + 'Tische > Klapp- & Ausziehtische@0.8']],
+  [/bartisch|stehtisch|theke|tresen/,               [T + 'Bartische & -stühle > Theken', T + 'Bartische & -stühle > Bartische mit Hocker@0.7']],
+  [/esstisch|küchentisch|esszimmertisch/,           [T + 'Esszimmermöbel > Esstische', T + 'Tische > Runde Esstische', T + 'Tische > Klapp- & Ausziehtische@0.5']],
   [/\btische?\b|(holz|glas|marmor|runder?|ovaler?)tisch/, [T + 'Esszimmermöbel > Esstische', T + 'Wohnzimmertische > Couchtische@0.7', T + 'Wohnzimmertische > Beistelltische@0.7']],
 
   // ── Storage
   [/vitrine/,                                       [BE + 'BESTÅ Vitrinen']],
   [/lowboard|tv-board|tv-bank|tv-schrank|fernsehschrank|tv-möbel/, [BE + 'BESTÅ TV-Bänke']],
-  [/sideboard|anrichte|highboard/,                  [A + 'Sideboards & Beistelltische > Sideboards, Büfetts & Anrichten', BE + 'BESTÅ Sideboards & Kommoden']],
+  [/highboard/,                                     [BE + 'BESTÅ Schränke', A + 'Sideboards & Beistelltische > Sideboards, Büfetts & Anrichten@0.8', BE + 'BESTÅ Vitrinen@0.6']],
+  [/sideboard|anrichte/,                  [A + 'Sideboards & Beistelltische > Sideboards, Büfetts & Anrichten', BE + 'BESTÅ Sideboards & Kommoden']],
   [/wohnwand|schrankwand/,                          [BE + 'BESTÅ Wohn- & Regalwände']],
   [/kommode/,                                       [A + 'Kommoden & Schubladenschränke > Kommoden', BE + 'BESTÅ Sideboards & Kommoden@0.7']],
   [/eckkleiderschrank|eckschrank/,                  [A + 'Kleiderschränke > Eckkleiderschränke']],
   [/kleiderschrank|garderobenschrank|schwebetür|schiebetür/, all(A + 'Kleiderschränke > ', ['Einzelschränke', 'Drehtürenschränke', 'Kleiderschränke mit Schiebetüren', 'Einbaukleiderschränke@0.8', 'Flur- & Garderobenschränke@0.7', 'Eckkleiderschränke@0.6', 'Offene Kleiderschranklösungen@0.5'])],
   [/wandregal|hängeregal|wandboard/,                [A + 'Regale & Allzweckregale > Wandregale']],
   [/raumteiler/,                                    [A + 'Raumteiler', A + 'Regale & Allzweckregale > Würfelregale@0.7']],
-  [/bücherregal|standregal|regal/,                  all(A + 'Regale & Allzweckregale > ', ['Bücherregale', 'Standregale', 'Würfelregale@0.7', 'Wandregale@0.6'])],
+  [/bücherregal|standregal|(?<!schuh)regal/,                  all(A + 'Regale & Allzweckregale > ', ['Bücherregale', 'Standregale', 'Würfelregale@0.7', 'Wandregale@0.6'])],
   [/garderobenständer|kleiderständer/,              ['Organizer & Ordnungshelfer > Kleiderschrank Organizer & Ordnungssysteme > Kleiderständer & Garderobenständer']],
-  [/schuhschrank/,                                  ['Organizer & Ordnungshelfer > Kleiderschrank Organizer & Ordnungssysteme > Schuhschränke']],
+  [/schuhschrank|schuhregal|schuhbank|schuhkipper/,                                  ['Organizer & Ordnungshelfer > Kleiderschrank Organizer & Ordnungssysteme > Schuhschränke']],
   // "Schrank" on its own: wardrobes and the living-room cabinets
   [/\bschrank\b|\bschränke\b|hochschrank|mehrzweckschrank|wohnzimmerschrank/, [A + 'Kleiderschränke > Einzelschränke', A + 'Kleiderschränke > Drehtürenschränke', BE + 'BESTÅ Schränke', BE + 'BESTÅ Grundelemente mit Türen > BESTÅ Standschränke', BE + 'BESTÅ Vitrinen@0.8', A + 'Kleiderschränke > Einbaukleiderschränke@0.7', A + 'Kleiderschränke > Flur- & Garderobenschränke@0.7']],
+  [/garderobe(?!nschrank|nständer)|hakenleiste|wandhaken|kleiderhaken/, [O + 'Wandorganizer > Kleiderbügel & Haken > Garderobenhaken, Wandhaken & Hakenleisten', O + 'Kleiderschrank Organizer & Ordnungssysteme > Kleiderständer & Garderobenständer', A + 'Kleiderschränke > Flur- & Garderobenschränke@0.7', T + 'Sitzbänke > Flurbänke@0.5']],
   [/korb|körbe/,                                    ['Organizer & Ordnungshelfer > Boxen & Körbe > Körbe']],
 
   // ── Decor
@@ -116,6 +125,7 @@ const IKEA_RULES = [
   [/wanduhr|\buhr\b/,                               [D + 'Uhren > Wand- & Tischuhren']],
   [/bilderrahmen/,                                  [D + 'Rahmen, Bilder & Gemälde > Bilder- & Fotorahmen']],
   [/poster|kunstdruck|wandbild|\bbild\b|bilder\b|gemälde|leinwand/, [D + 'Rahmen, Bilder & Gemälde > Bilder mit Rahmen & Bilder-Sets', D + 'Rahmen, Bilder & Gemälde > Poster & Plakate']],
+  [/tablett|etagere/,                               ['Geschirr & Küchenaccessoires > Servierschüsseln, -platten & Tabletts > Tabletts', 'Geschirr & Küchenaccessoires > Servierschüsseln, -platten & Tabletts > Etageren & Tortenständer@0.6']],
   [/vase/,                                          [D + 'Vasen & Schalen > Vasen']],
   [/schale|schüssel/,                               [D + 'Vasen & Schalen > Schüsseln & Schalen']],
   [/kerzenständer|kerzenhalter|kerzenleuchter|teelicht/, [D + 'Kerzen & Kerzenhalter > Kerzenständer']],
@@ -123,7 +133,7 @@ const IKEA_RULES = [
   [/kerze/,                                         [D + 'Kerzen & Kerzenhalter > Kerzen, unparfümiert', D + 'Kerzen & Kerzenhalter > Duftkerzen@0.7']],
   [/skulptur|figur|deko/,                           [D + 'Deko-Accessoires']],
 ];
-const IKEA_EXCLUDE = /^(?!.*(kunst|künstlich)).*(\bkamin|vinyl|laminat|parkett|fliese|tapete|wandfarbe|teppichboden|glühbirne|leuchtmittel|kabel|außen|aussen|garten|outdoor|solar|büro|buero)/;
+const IKEA_EXCLUDE = /^(?!.*(kunst|künstlich)).*(\bkamin|vinyl|laminat|parkett|fliese|tapete|wandfarbe|teppichboden|glühbirne|leuchtmittel|kabel|außen|aussen|garten|outdoor|solar)/;
 // Every category a rule can return; rows outside them aren't kept
 const KEEP = IKEA_RULES.flatMap(r => r[1].map(p => p.split('@')[0]));
 const keep = path => KEEP.some(k => path === k || path.startsWith(k + ' > '));
@@ -131,10 +141,13 @@ const keep = path => KEEP.some(k => path === k || path.startsWith(k + ' > '));
 // IKEA sells many parts in the same categories (a BILLY shelf board, a
 // sofa corner element, a table top). The product type is the first word
 // after the name in capitals ("LÅDMAKARE Boden ..."): parts are skipped.
-const PART = /^(böden|boden|einlegeb\w*|zwischenb\w*|deckplatte\w*|sockel\w*|ansatz\w*|sitzschale\w*|tischplatte\w*|platte\w*|gestell\w*|untergestell\w*|beine?|bein\w*|fuß|füße|\w*element\w*|bezug\w*|\w*bezüge|\w*bezug|griff\w*|knopf\w*|knöpfe|scharnier\w*|schublade\w*|korpus\w*|front\w*|tür|türen|glastür\w*|zubehör|halterung\w*|kabel\w*|glühbirne\w*|leuchtmittel|rückwand\w*|kopfstütze\w*|armlehne\w*|rückenkissen|lattenrost\w*|matratze\w*|kleiderstange\w*|aufhängung\w*|schiene\w*|wandschiene\w*|innenkissen|einsatz\w*|einsätze|füllung\w*|ersatz\w*|verbindungs\w*|abdeckung\w*|schutzbezug\w*|schonbezug\w*|polster\w*)$/i;
+const PART = /^(böden|boden|einlegeb\w*|zwischenb\w*|deckplatte\w*|sockel\w*|ansatz\w*|sitzschale\w*|tischplatte\w*|platte\w*|gestell\w*|untergestell\w*|beine?|bein\w*|fuß|füße|\w*element\w*|bezug\w*|\w*bezüge|\w*bezug|griff\w*|knopf\w*|knöpfe|scharnier\w*|schublade\w*|korpus\w*|front\w*|tür|türen|glastür\w*|zubehör|halterung\w*|kabel\w*|glühbirne\w*|leuchtmittel|rückwand\w*|kopfstütze\w*|armlehne\w*|rückenkissen|lattenrost\w*|\w*matratze\w*|\w*platte\w*|tischbein\w*|deckel\w*|\w*tasche\w*|schuhlöffel|konsole\w*|drahtkorb\w*|\w*boden|\w*böden|regalboden\w*|kleiderstange\w*|aufhängung\w*|schiene\w*|wandschiene\w*|innenkissen|einsatz\w*|einsätze|füllung\w*|ersatz\w*|verbindungs\w*|abdeckung\w*|schutzbezug\w*|schonbezug\w*|polster\w*)$/i;
 const KEEP_TYPE = /^(kissenbezug|kissenbezüge|bettwäsche\w*)$/i;
 function typeWord(title) {
   const w = String(title).split(/\s+/).find(x => /[a-zäöüß]/.test(x) && !/^\d/.test(x));
+  const ws = String(title).split(/\s+/).filter(x => /[a-zäöüß]/.test(x) && !/^\d/.test(x) && !/^(extra|neu|new)$/i.test(x));
+  const w2 = ws[0];
+  if (w2 !== w) return w2 ? w2.replace(/[^A-Za-zÄÖÜäöüß-]/g, '') : '';
   return w ? w.replace(/[^A-Za-zÄÖÜäöüß-]/g, '') : '';
 }
 // "SÖDERHAMN 3er-Sofa Gunnared beige Gunnared beige": the colour comes twice
@@ -161,7 +174,9 @@ function shapeRow(p, seen, cats) {
   const title = tidy(String(p.shortDescription || p.name || '').replace(/^IKEA\s+(?!PS\b)/i, ''));
   const type = typeWord(title);
   if (PART.test(type) && !KEEP_TYPE.test(type)) return null;
-  if (/für draußen|outdoor|garten|weihnacht|schneemann|advent|nikolaus/i.test(title)) return null;
+  if (/für draußen|outdoor|garten|weihnacht|schneemann|advent|nikolaus|halloween|spinne/i.test(title)) return null;
+  // Cushions, boxes and baskets only count where IKEA files them as such
+  if (/^(\w*kissen|\w*polster|box\w*|kasten|körbe|korb|einsatz\w*)$/i.test(type) && !/^(Textilien|Organizer|Dekoration|Sofas & Sessel > Hocker)/.test(path)) return null;
   const colour = colourOf(f.color || '', title);
   const key = `${title.toLowerCase()}`;
   if (seen.has(key)) return null;

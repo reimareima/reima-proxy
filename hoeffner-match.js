@@ -39,6 +39,7 @@ const TYPE_RULES = [
   [/strahler|spots?\b/,                             ['Lampen & Leuchten > Strahler & Spots']],
   [/kinderlampe|kinderleuchte|nachtlicht/,          ['Lampen & Leuchten > Kinderlampen']],
   [/außenleuchte|außenlampe|gartenleuchte/,         ['Lampen & Leuchten > Außenleuchten']],
+  [/lampe|leuchte|\blicht\b/,                      ['Lampen & Leuchten > Hängeleuchten', 'Lampen & Leuchten > Tischlampen', 'Lampen & Leuchten > Stehlampen', 'Lampen & Leuchten > Deckenleuchten@0.8', 'Lampen & Leuchten > Wandleuchten@0.6'], /^(?!.*(außen|solar|garten|lichterkette|leuchtmittel)).*/],
 
   // ── Textiles
   [/kinderbettwäsche/,                              ['Heimtextilien > Bettwäsche > Kinderbettwäsche']],
@@ -50,7 +51,7 @@ const TYPE_RULES = [
   [/tagesdecke|bettüberwurf/,                       ['Heimtextilien > Dekokissen & Decken > Tagesdecken & Bettüberwürfe']],
   [/tischdecke/,                                    ['Heimtextilien > Tischwäsche & Küchentextilien > Tischdecken']],
   [/tischläufer/,                                   ['Heimtextilien > Tischwäsche & Küchentextilien > Tischläufer']],
-  [/platzset|tischset/,                             ['Heimtextilien > Tischwäsche & Küchentextilien > Platzsets']],
+  [/platzset|tischset/,                             ['Heimtextilien > Tischwäsche & Küchentextilien > Tischläufer@0.5', 'Heimtextilien > Tischwäsche & Küchentextilien > Tischdecken@0.4']],
   [/stuhlkissen|sitzkissen|sitzauflage/,            ['Heimtextilien > Dekokissen & Decken > Kissen', 'Garten > Auflagen & Kissen > Outdoor-Sitzkissen']],
   [/kissen|kissenbezug|kissenhülle/,                ['Heimtextilien > Dekokissen & Decken > Kissen']],
   [/decke|plaid|überwurf|wohndecke/,                ['Heimtextilien > Dekokissen & Decken > Kuscheldecken & Wohndecken', 'Heimtextilien > Dekokissen & Decken > Tagesdecken & Bettüberwürfe@0.5']],
@@ -60,14 +61,14 @@ const TYPE_RULES = [
   [/vorhang|vorhänge|gardine|schlaufenschal|ösenschal|store\b/, ['Heimtextilien > Gardinen & Rollos > Gardinen & Vorhänge'], /^(?!.*(panel|flächenvorhang|schiebevorhang)).*/],
   [/badematte|badvorleger|badteppich/,              ['Heimtextilien > Badtextilien > Badematten & Badvorleger']],
   [/bademantel/,                                    ['Heimtextilien > Badtextilien > Bademäntel']],
-  [/handtuch|handtücher|badetuch|duschtuch/,        ['Heimtextilien > Badtextilien > Handtücher & Badetücher', 'Heimtextilien > Badtextilien > Handtuch-Sets']],
+  [/handtuch|handtücher|badetuch|duschtuch/,        ['Heimtextilien > Badtextilien > Handtücher & Badetücher']],
 
   // ── Rugs
   // faux fur asked → faux fur; real sheepskin asked → never a Kunstfell
   [/kunstfell|fellimitat|fake.?fell|webfell/,       [T + 'Felle'], /kunstfell|imitat|webfell|kunst/],
   [/schaffell|lammfell|echtfell|echtes fell/,       [T + 'Felle'], /^(?!.*(kunst|imitat|webfell)).*(lammfell|schaffell|echt)/],
   [/\bfell\b|fellteppich/,                          [T + 'Felle']],
-  [/fußmatte|türmatte|schmutzfang|fussmatte/,       [T + 'Fußmatten & Stufenmatten']],
+  [/fußmatte|türmatte|schmutzfang|fussmatte/,       [T + 'Mehr Teppiche@0.4']],
   [/bettumrandung/,                                 [T + 'Bettumrandungen']],
   [/läufer/,                                        [T + 'Läufer']],
   [/kinderteppich|spielteppich/,                    [T + 'Kinderteppiche']],
@@ -99,19 +100,19 @@ const TYPE_RULES = [
   [/recamiere|récamière|récamiere|ottomane|chaiselongue/, ['Polstermöbel > Ottomanen & Recamiere']],
   [/daybed|liege\b|relaxliege/,                     ['Polstermöbel > Liegen', 'Polstermöbel > Relaxliegen']],
   [/schlafsofa|schlafcouch|bettsofa/,               ['Polstermöbel > Sofas > Schlafsofas'], /schlaf|bettfunktion/],
-  [/wohnlandschaft|u-sofa|u-form|big-sofa|bigsofa/, ['Polstermöbel > Sofas > Wohnlandschaften', 'Polstermöbel > Sofas > Big-Sofas']],
+  [/wohnlandschaft|u-sofa|u-form|big.?sofa/, ['Polstermöbel > Sofas > Wohnlandschaften', 'Polstermöbel > Sofas > Big-Sofas']],
   [/ecksofa|eckcouch|ecksofas|l-sofa|l-form/,       ['Polstermöbel > Sofas > Ecksofas']],
   [/modulsofa|modul-sofa/,                          ['Polstermöbel > Sofas > Modulsofas']],
   // 4 seats: Höffner has no 4-Sitzer category; large sofas are Big-Sofas or long 3-Sitzer
-  [/(?<!\d\s?-\s?)4[\s-]?sitzer|vier[\s-]?sitzer/,                         ['Polstermöbel > Sofas > Big-Sofas', 'Polstermöbel > Sofas > 3-Sitzer@0.7'], /^(?!.*(einzelsofa|wohnlandschaft|ecksofa)).*/],
-  [/(?<!\d\s?-\s?)2[\s-]?sitzer(?!\s?-\s?\d)|zweisitzer/,                           ['Polstermöbel > Sofas > 2-Sitzer'], /^(?!.*(big|einzelsofa|wohnlandschaft|ecksofa)).*/],
-  [/(?<!\d\s?-\s?)3[\s-]?sitzer|dreisitzer/,                           ['Polstermöbel > Sofas > 3-Sitzer'], /^(?!.*(big|einzelsofa|wohnlandschaft|ecksofa)).*/],
-  [/sofa|couch(?!tisch)/,                           ['Polstermöbel > Sofas > 3-Sitzer', 'Polstermöbel > Sofas > 2-Sitzer', 'Polstermöbel > Sofas > Einzelsofas',
+  [/(?<!\d\s?-\s?)4[\s-]?sitzer|vier[\s-]?sitzer/,                         ['Polstermöbel > Sofas > Big-Sofas', 'Polstermöbel > Sofas > 3-Sitzer Sofas@0.7'], /^(?!.*(einzelsofa|wohnlandschaft|ecksofa)).*/],
+  [/(?<!\d\s?-\s?)2[\s-]?sitzer(?!\s?-\s?\d)|zweisitzer/,                           ['Polstermöbel > Sofas > 2-Sitzer Sofas'], /^(?!.*(big|einzelsofa|wohnlandschaft|ecksofa)).*/],
+  [/(?<!\d\s?-\s?)3[\s-]?sitzer|dreisitzer/,                           ['Polstermöbel > Sofas > 3-Sitzer Sofas'], /^(?!.*(big|einzelsofa|wohnlandschaft|ecksofa)).*/],
+  [/sofa|couch(?!tisch)/,                           ['Polstermöbel > Sofas > 3-Sitzer Sofas', 'Polstermöbel > Sofas > 2-Sitzer Sofas', 'Polstermöbel > Sofas > Einzelsofas',
                                                      'Polstermöbel > Sofas > Big-Sofas', 'Polstermöbel > Sofas > Modulsofas@0.8', 'Polstermöbel > Sofas > Ecksofas@0.5']],
   [/eckbank/,                                       ['Bänke > Eckbänke']],
   [/sitzbank|bank\b|bänke/,                         ['Bänke > Einzelbänke'], /bank/],
   [/freischwinger|schwingstuhl/,                    ['Stühle > Schwingstühle']],
-  [/klappstuhl/,                                    ['Stühle > Klappstühle']],
+  [/klappstuhl/,                                    ['Stühle > Holzstühle@0.5', 'Garten > Gartenmöbel > Gartenstühle@0.4']],
   [/küchenstuhl/,                                   ['Stühle > Küchenstühle']],
   [/polsterstuhl/,                                  ['Stühle > Polsterstühle', 'Stühle > Esszimmerstühle@0.7']],
   [/holzstuhl/,                                     ['Stühle > Holzstühle', 'Stühle > Esszimmerstühle@0.7']],
@@ -135,6 +136,9 @@ const TYPE_RULES = [
   [/kinderschreibtisch/,                            ['Kindermöbel > Kinderschreibtische']],
   [/schreibtisch|computertisch/,                    ['Tische > Schreibtische', 'Tische > Computertische']],
   [/couchtisch|sofatisch|wohnzimmertisch/,          ['Tische > Couchtische']],
+  [/essgruppe|tischgruppe|sitzgruppe esszimmer/,     ['Tische > Essgruppen', 'Stühle > Stühle Sets@0.6', 'Bänke > Eckbänke@0.5']],
+  [/kunst(pflanze|blume|baum)|künstliche?r?s? (pflanze|blume)/, ['Accessoires > Kunstblumen']],
+  [/\bbild\b|\bbilder\b|poster|leinwand|wandbild|kunstdruck/,      ['Accessoires > Bilder & Schilder', 'Accessoires > Bilderrahmen@0.6']],
   [/blumenständer|pflanzenständer/,                 ['Tische > Beistelltische > Blumenständer']],
   [/beistelltisch|satztisch/,                       ['Tische > Beistelltische > Beistelltische ohne Rollen', 'Tische > Beistelltische > Beistelltische mit Schublade', 'Tische > Beistelltische > Beistelltische auf Rollen@0.7']],
   [/konsole|konsolentisch|wandtisch/,               ['Tische > Konsolentische']],
@@ -186,8 +190,8 @@ const TYPE_RULES = [
   [/bilderrahmen/,                                  ['Accessoires > Bilderrahmen']],
   [/wanduhr|\buhr\b/,                               ['Accessoires > Uhren']],
   [/vase/,                                          ['Accessoires > Vasen']],
-  [/schale|schüssel/,                               ['Accessoires > Deko-Schalen']],
-  [/tablett|etagere/,                               ['Küchenzubehör & Helfer > Küchenhelfer > Tabletts & Etageren', 'Accessoires > Deko-Schalen@0.5']],
+  [/schale|schüssel/,                               ['Accessoires > Dekoartikel']],
+  [/tablett|etagere/,                               ['Küchenzubehör & Helfer > Küchenhelfer > Tabletts & Etageren']],
   [/kronleuchter|lüster|chandelier/,               ['Lampen & Leuchten > Hängeleuchten', 'Lampen & Leuchten > Deckenleuchten'], /kronleuchter|lüster|kristall|armleuchter|kerzen/],
   [/kerzenständer|kerzenhalter|kerzenleuchter/,     ['Accessoires > Kerzen & Kerzenständer > Kerzenständer', 'Accessoires > Kerzen & Kerzenständer@0.6']],
   [/teelicht/,                                      ['Accessoires > Kerzen & Kerzenständer > Teelichthalter']],
@@ -197,7 +201,7 @@ const TYPE_RULES = [
 ];
 
 // Never matched (Höffner doesn't carry these well; also plants by request)
-const EXCLUDE_RE = /wandteppich|wandbehang|makramee|vinyl|laminat|parkett|fliese|tapete|wandfarbe|teppichboden|bodenbelag|sockelleiste|led-?streifen|led strip|lichterkette|glühbirne|leuchtmittel|smart plug|steckdose|kabel|pflanze|(oliven|zitronen|geld|gummi|feigen|lorbeer|bananen|kunst|zier|zimmer)baum|monstera|ficus|palme|kaktus|eukalyptus|bonsai|trockenblume|pampas|kunstblume/;
+const EXCLUDE_RE = /wandteppich|wandbehang|makramee|vinyl|laminat|parkett|fliese|tapete|wandfarbe|teppichboden|bodenbelag|sockelleiste|led-?streifen|led strip|lichterkette|glühbirne|leuchtmittel|smart plug|steckdose|kabel|(?<!kunst|künstliche )pflanze|(oliven|zitronen|geld|gummi|feigen|lorbeer|bananen|zier|zimmer)baum|monstera|ficus|palme|kaktus|eukalyptus|bonsai|trockenblume|pampas/;
 
 // Query colour words -> Höffner feed colours. First entry = exact match,
 // the rest count as "close enough".

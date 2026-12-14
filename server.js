@@ -278,7 +278,7 @@ app.get('/debug/cats', (req, res) => {
   const c = new Map();
   for (const it of (idx.items || idx.models || [])) if (re.test(it.path || '')) c.set(it.path, (c.get(it.path) || 0) + 1);
   res.set('Cache-Control', 'no-store');
-  res.json([...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 150).map(([k, v]) => v + ' ' + k));
+  res.json([...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3000).map(([k, v]) => v + ' ' + k));
 });
 
 // ─── PARTNERSHOP PRICES ───────────────────────────────────────────

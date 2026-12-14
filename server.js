@@ -245,6 +245,30 @@ app.post('/products', (req, res) => {
   res.json({ ready: true, results });
 });
 
+// ─── MATCHING CHECK ───────────────────────────────────────────────
+// GET /debug/match?q=Sofa grün|Schrank weiß|...  (max 60 queries)
+// For each query and shop: how many products the feed rules find, and the
+// first two titles. Feed matching only, no Gemini call, nothing stored.
+app.get('/debug/match', (req, res) => {
+  const ip = getClientIp(req);
+  const now = Date.now();
+  let rec = productMinute.get(ip);
+  if (!rec || rec.resetAt <= now) { rec = { count: 0, resetAt: now + 60_000 }; productMinute.set(ip, rec); }
+  if (++rec.count > 30) return res.status(429).json({ error: 'Too many requests' });
+  const qs = String(req.query.q || '').split('|').map(s => s.trim()).filter(Boolean).slice(0, 60);
+  const shops = String(req.query.shops || Object.keys(FEEDS).join(',')).split(',').filter(k => FEEDS[k]);
+  const out = qs.map(q => {
+    const row = { q };
+    for (const k of shops) {
+      const r = (FEEDS[k].searchMany([{ text: q }], 3) || [])[0];
+      row[k] = !r ? 'not-ready' : !r.matched ? '-' : (r.results || []).length + ': ' + (r.results || []).slice(0, 2).map(p => String(p.title).slice(0, 48)).join(' | ');
+    }
+    return row;
+  });
+  res.set('Cache-Control', 'no-store');
+  res.json(out);
+});
+
 // ─── PARTNERSHOP PRICES ───────────────────────────────────────────
 // The /shop pages list hand-picked products with the price they had when
 // picked. This returns today's price, or null when a product is gone, so

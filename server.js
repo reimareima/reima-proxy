@@ -275,6 +275,8 @@ app.get('/debug/cats', (req, res) => {
   const idx = feed && feed._index && feed._index();
   if (!idx) return res.json({ error: 'no index' });
   const re = new RegExp(String(req.query.q || '.').slice(0, 60), 'i');
+  res.set('Cache-Control', 'no-store');
+  if (req.query.raw && feed.categories && feed.categories()) return res.json(feed.categories().filter(([k]) => re.test(k)).slice(0, 3000).map(([k, v]) => v + ' ' + k));
   const c = new Map();
   for (const it of (idx.items || idx.models || [])) if (re.test(it.path || '')) c.set(it.path, (c.get(it.path) || 0) + 1);
   res.set('Cache-Control', 'no-store');

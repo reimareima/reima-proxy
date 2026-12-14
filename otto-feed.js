@@ -106,4 +106,4 @@ function lookup(links) {
   });
 }
 
-module.exports = { load, status, searchMany, lookup };
+module.exports = { load, status, searchMany, lookup, _index: () => state.index };

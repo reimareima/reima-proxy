@@ -269,6 +269,18 @@ app.get('/debug/match', (req, res) => {
   res.json(out);
 });
 
+// GET /debug/cats?shop=otto&q=schr  -> category paths in the loaded index (with counts)
+app.get('/debug/cats', (req, res) => {
+  const feed = FEEDS[req.query.shop];
+  const idx = feed && feed._index && feed._index();
+  if (!idx) return res.json({ error: 'no index' });
+  const re = new RegExp(String(req.query.q || '.').slice(0, 60), 'i');
+  const c = new Map();
+  for (const it of (idx.items || idx.models || [])) if (re.test(it.path || '')) c.set(it.path, (c.get(it.path) || 0) + 1);
+  res.set('Cache-Control', 'no-store');
+  res.json([...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 150).map(([k, v]) => v + ' ' + k));
+});
+
 // ─── PARTNERSHOP PRICES ───────────────────────────────────────────
 // The /shop pages list hand-picked products with the price they had when
 // picked. This returns today's price, or null when a product is gone, so

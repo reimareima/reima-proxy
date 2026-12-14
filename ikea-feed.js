@@ -141,4 +141,4 @@ function lookup(links) {
 // Category counts of the whole feed (to keep the matching rules right)
 const categories = () => state.cats;
 
-module.exports = { load, status, searchMany, lookup, categories };
+module.exports = { load, status, searchMany, lookup, categories, _index: () => state.index };

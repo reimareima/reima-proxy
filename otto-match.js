@@ -161,6 +161,7 @@ const OTTO_RULES = [
   [/beistelltisch|satztisch|tabletttisch/,          all(M + 'Tische > ', ['Beistelltisch', 'Satztisch', 'Tabletttisch'])],
   [/konsole|konsolentisch|wandtisch/,               [M + 'Tische > Konsolentisch', M + 'Sideboards > Konsole']],
   [/bartisch|stehtisch/,                            all(M + 'Tische > ', ['Bartisch', 'Stehtisch'])],
+  [/ausziehtisch|klapptisch|esstisch ausziehbar/,   all(M + 'Tische > ', ['Esstisch', 'Küchentisch@0.7']), /auszieh|ausziehbar|klapp|erweiterbar/],
   [/esstisch|küchentisch|esszimmertisch/,           all(M + 'Tische > ', ['Esstisch', 'Säulen-Esstisch', 'Baumkantentisch', 'Küchentisch@0.7'])],
   [/\btische?\b|(holz|glas|marmor|runder?|ovaler?)tisch/, all(M + 'Tische > ', ['Esstisch', 'Couchtisch@0.7', 'Beistelltisch@0.7'])],
 

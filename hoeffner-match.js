@@ -144,7 +144,10 @@ const TYPE_RULES = [
   [/konsole|konsolentisch|wandtisch/,               ['Tische > Konsolentische']],
   [/bartisch|stehtisch/,                            ['Tische > Bartische']],
   [/servierwagen|rollwagen|teewagen/,               ['Tische > Servierwagen']],
+  [/ausziehtisch|esstisch ausziehbar/,              ['Tische > Esstische > Esstische ausziehbar', 'Tische > Esstische@0.6']],
+  [/klapptisch/,                                    ['Tische > Esstische > Wandklapptische', 'Garten > Gartenmöbel > Gartentische@0.4']],
   [/esstisch|küchentisch|esszimmertisch/,           ['Tische > Esstische']],
+  [/\bschrank\b|\bschränke\b/,                     ['Schränke > Kleiderschränke > Drehtürenschränke', 'Schränke > Mehr Schränke > Mehrzweckschränke', 'Schränke > Vitrinen@0.7', 'Schränke > Dielenschränke@0.6'], /^(?!.*(bad|wasch|spiegelschrank|aufsatz)).*/],
   // only real tables: "minimalistisch", "magnetisch", "romantisch" also end in -tisch
   [/\btische?\b|(bistro|garten|balkon|klapp|tee|kaffee|arbeits|spiel|holz|glas|marmor|ausziehbarer?|runder?|ovaler?)tisch/, ['Tische > Esstische', 'Tische > Couchtische@0.7', 'Tische > Beistelltische > Beistelltische ohne Rollen@0.6']],
 
@@ -196,7 +199,7 @@ const TYPE_RULES = [
   [/kerzenständer|kerzenhalter|kerzenleuchter/,     ['Accessoires > Kerzen & Kerzenständer > Kerzenständer', 'Accessoires > Kerzen & Kerzenständer@0.6']],
   [/teelicht/,                                      ['Accessoires > Kerzen & Kerzenständer > Teelichthalter']],
   [/laterne|windlicht/,                             ['Accessoires > Kerzen & Kerzenständer', 'Accessoires > Dekoartikel@0.6'], /laterne|windlicht/],
-  [/kerze/,                                         ['Accessoires > Kerzen & Kerzenständer'], /kerze/],
+  [/kerze/,                                         ['Accessoires > Kerzen & Kerzenständer'], /kerze(?!n?(ständer|halter|leuchter))/],
   [/figur|skulptur|deko|objekt|buchstütze/,         ['Accessoires > Dekoartikel']],
 ];
 

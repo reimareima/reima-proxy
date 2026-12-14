@@ -35,7 +35,7 @@ function shapeRow(r, seen) {
   if (!KEEP_RE.test(path)) return null;
   if (r.in_stock === '0') return null;
   // salt-crystal and tealight holders sit among the table lamps
-  if (/salzkristall|salzlampe|salzstein|teelicht|kerzenhalter/i.test(r.product_name || '')) return null;
+  if (/salzkristall|salzlampe|salzstein|teelicht|kerzenhalter|baufassung|fassung\b|leuchtmittel|ersatzglas|ersatzschirm/i.test(r.product_name || '')) return null;
   const key = `${r.parent_product_id || r.aw_product_id}`;
   if (seen.has(key)) return null;
   seen.add(key);

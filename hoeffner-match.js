@@ -124,11 +124,12 @@ const TYPE_RULES = [
   [/hochbett|etagenbett|kinderbett/,                ['Kindermöbel > Kinderbetten']],
   [/boxspring/,                                     ['Betten > Boxspringbetten']],
   [/polsterbett/,                                   ['Betten > Polsterbetten']],
-  [/gästebett/,                                     ['Betten > Gästebetten']],
+  [/gästebett|tagesbett|daybett/,                    ['Betten > Gästebetten', 'Polstermöbel > Liegen@0.6']],
+  [/aktenschrank|büroschrank|rollcontainer/,        ['Schränke > Büroschränke', 'Schränke > Container@0.7']],
   [/massivholzbett|holzbett/,                       ['Betten > Massivholzbetten', 'Betten > Bettgestelle', 'Betten > Komfortbetten@0.6']],
   [/metallbett/,                                    ['Betten > Bettgestelle', 'Betten > Komfortbetten@0.6']],
   [/bettgestell|bettrahmen|bett\b|betten\b|doppelbett|einzelbett/, ['Betten > Bettgestelle', 'Betten > Polsterbetten', 'Betten > Massivholzbetten',
-                                                     'Betten > Doppelbetten', 'Betten > Einzelbetten', 'Betten > Komfortbetten@0.7', 'Betten > Boxspringbetten@0.4']],
+                                                     'Betten > Doppelbetten', 'Betten > Einzelbetten', 'Betten > Komfortbetten@0.7', 'Betten > Boxspringbetten@0.4'], /^(?!.*(schubkasten|bettkasten|bettschub|kopfteil|bettbank)).*/],
 
   // ── Tables
   [/nachttisch|nachtkonsole|nachtschrank/,          ['Tische > Nachttische'], /nacht/],
@@ -200,7 +201,7 @@ const TYPE_RULES = [
   [/teelicht/,                                      ['Accessoires > Kerzen & Kerzenständer > Teelichthalter']],
   [/laterne|windlicht/,                             ['Accessoires > Kerzen & Kerzenständer', 'Accessoires > Dekoartikel@0.6'], /laterne|windlicht/],
   [/kerze/,                                         ['Accessoires > Kerzen & Kerzenständer'], /kerze(?!n?(ständer|halter|leuchter))/],
-  [/figur|skulptur|deko|objekt|buchstütze/,         ['Accessoires > Dekoartikel']],
+  [/figur|skulptur|deko|objekt|buchstütze/,         ['Accessoires > Dekoartikel'], /^(?!.*(topf|vase|kerze)).*/],
 ];
 
 // Never matched (Höffner doesn't carry these well; also plants by request)

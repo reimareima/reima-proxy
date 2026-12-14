@@ -100,12 +100,15 @@ const IKEA_RULES = [
   [/sideboard|anrichte|highboard/,                  [A + 'Sideboards & Beistelltische > Sideboards, Büfetts & Anrichten', BE + 'BESTÅ Sideboards & Kommoden']],
   [/wohnwand|schrankwand/,                          [BE + 'BESTÅ Wohn- & Regalwände']],
   [/kommode/,                                       [A + 'Kommoden & Schubladenschränke > Kommoden', BE + 'BESTÅ Sideboards & Kommoden@0.7']],
-  [/kleiderschrank/,                                [A + 'Kleiderschränke > Einzelschränke', A + 'Kleiderschränke > Drehtürenschränke']],
+  [/eckkleiderschrank|eckschrank/,                  [A + 'Kleiderschränke > Eckkleiderschränke']],
+  [/kleiderschrank|garderobenschrank|schwebetür|schiebetür/, all(A + 'Kleiderschränke > ', ['Einzelschränke', 'Drehtürenschränke', 'Kleiderschränke mit Schiebetüren', 'Einbaukleiderschränke@0.8', 'Flur- & Garderobenschränke@0.7', 'Eckkleiderschränke@0.6', 'Offene Kleiderschranklösungen@0.5'])],
   [/wandregal|hängeregal|wandboard/,                [A + 'Regale & Allzweckregale > Wandregale']],
   [/raumteiler/,                                    [A + 'Raumteiler', A + 'Regale & Allzweckregale > Würfelregale@0.7']],
   [/bücherregal|standregal|regal/,                  all(A + 'Regale & Allzweckregale > ', ['Bücherregale', 'Standregale', 'Würfelregale@0.7', 'Wandregale@0.6'])],
   [/garderobenständer|kleiderständer/,              ['Organizer & Ordnungshelfer > Kleiderschrank Organizer & Ordnungssysteme > Kleiderständer & Garderobenständer']],
   [/schuhschrank/,                                  ['Organizer & Ordnungshelfer > Kleiderschrank Organizer & Ordnungssysteme > Schuhschränke']],
+  // "Schrank" on its own: wardrobes and the living-room cabinets
+  [/\bschrank\b|\bschränke\b|hochschrank|mehrzweckschrank|wohnzimmerschrank/, [A + 'Kleiderschränke > Einzelschränke', A + 'Kleiderschränke > Drehtürenschränke', BE + 'BESTÅ Schränke', BE + 'BESTÅ Grundelemente mit Türen > BESTÅ Standschränke', BE + 'BESTÅ Vitrinen@0.8', A + 'Kleiderschränke > Einbaukleiderschränke@0.7', A + 'Kleiderschränke > Flur- & Garderobenschränke@0.7']],
   [/korb|körbe/,                                    ['Organizer & Ordnungshelfer > Boxen & Körbe > Körbe']],
 
   // ── Decor

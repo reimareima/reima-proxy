@@ -281,6 +281,25 @@ app.get('/debug/cats', (req, res) => {
   res.json([...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3000).map(([k, v]) => v + ' ' + k));
 });
 
+// GET /debug/rules?shop=otto -> rule category paths that match no product
+app.get('/debug/rules', (req, res) => {
+  const feed = FEEDS[req.query.shop];
+  const idx = feed && feed._index && feed._index();
+  if (!idx) return res.json({ error: 'no index' });
+  const rules = idx.rules || require('./hoeffner-match').TYPE_RULES;
+  const paths = (idx.items || idx.models || []).map(it => it.path || '');
+  const dead = [];
+  rules.forEach(([re, ps]) => {
+    for (const raw of ps) {
+      const p0 = raw.split('@')[0]; const exact = p0.endsWith('='); const p = exact ? p0.slice(0, -1) : p0;
+      const n = paths.filter(x => x === p || (!exact && x.startsWith(p + ' >'))).length;
+      if (!n) dead.push(String(re).slice(0, 60) + '  ->  ' + p);
+    }
+  });
+  res.set('Cache-Control', 'no-store');
+  res.json({ rules: rules.length, dead });
+});
+
 // ─── PARTNERSHOP PRICES ───────────────────────────────────────────
 // The /shop pages list hand-picked products with the price they had when
 // picked. This returns today's price, or null when a product is gone, so

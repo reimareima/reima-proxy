@@ -283,6 +283,9 @@ app.get('/debug/cats', (req, res) => {
   res.json([...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3000).map(([k, v]) => v + ' ' + k));
 });
 
+// GET /debug/demo -> the demo searches of the search page (titles, prices, image links)
+app.get('/debug/demo', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(getDemos()); });
+
 // GET /debug/rules?shop=otto -> rule category paths that match no product
 app.get('/debug/rules', (req, res) => {
   const feed = FEEDS[req.query.shop];

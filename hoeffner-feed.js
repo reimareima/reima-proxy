@@ -17,6 +17,7 @@
 const zlib = require('zlib');
 const { Readable } = require('stream');
 const { parse } = require('csv-parse');
+const { fixRow } = require('./fix-text');
 const { buildIndex, search } = require('./hoeffner-match');
 
 const API_KEY = (process.env.AWIN_API_KEY || '').trim();
@@ -57,6 +58,7 @@ async function load() {
       .pipe(zlib.createGunzip())
       .pipe(parse({ columns: true, relax_quotes: true, relax_column_count: true, skip_empty_lines: true }));
     for await (const r of parser) {
+      fixRow(r);
       // keep the description short, it's only used for matching
       if (r.description) r.description = r.description.slice(0, 600);
       // 400px product image instead of the 200px default

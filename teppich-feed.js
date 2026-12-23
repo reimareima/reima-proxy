@@ -11,6 +11,7 @@
 const zlib = require('zlib');
 const { Readable } = require('stream');
 const { parse } = require('csv-parse');
+const { fixRow } = require('./fix-text');
 const { buildIndex, search } = require('./teppich-match');
 
 const API_KEY = (process.env.AWIN_API_KEY || '').trim();
@@ -46,6 +47,7 @@ async function load() {
       .pipe(zlib.createGunzip())
       .pipe(parse({ columns: true, relax_quotes: true, relax_column_count: true, skip_empty_lines: true }));
     for await (const r of parser) {
+      fixRow(r);
       if (r.description) r.description = r.description.slice(0, 400);
       rows.push(r);
     }

@@ -14,6 +14,7 @@
 const zlib = require('zlib');
 const { Readable } = require('stream');
 const { parse } = require('csv-parse');
+const { fixRow } = require('./fix-text');
 const { buildIndex, search } = require('./casamoro-match');
 
 const API_KEY = (process.env.AWIN_API_KEY || '').trim();
@@ -42,6 +43,7 @@ async function load() {
       .pipe(zlib.createGunzip())
       .pipe(parse({ columns: true, relax_quotes: true, relax_column_count: true, skip_empty_lines: true }));
     for await (const r of parser) {
+      fixRow(r);
       rows.push({
         title: r.title, description: String(r.description || '').slice(0, 600), link: r.link,
         image_link: r.image_link, aw_deep_link: r.aw_deep_link, availability: r.availability,

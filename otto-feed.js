@@ -13,6 +13,7 @@
 const zlib = require('zlib');
 const { Readable } = require('stream');
 const { parse } = require('csv-parse');
+const { fixRow } = require('./fix-text');
 const { shapeRow, buildIndex, search } = require('./otto-match');
 
 const API_KEY = (process.env.AWIN_API_KEY || '').trim();
@@ -51,6 +52,7 @@ async function load() {
       .pipe(zlib.createGunzip())
       .pipe(parse({ columns: true, relax_quotes: true, relax_column_count: true, skip_empty_lines: true }));
     for await (const r of parser) {
+      fixRow(r);
       rows++;
       const s = shapeRow(r, seen);
       if (s) kept.push(s);

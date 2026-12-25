@@ -403,11 +403,11 @@ async function search(body, FEEDS, apiKey) {
       const list = [...pool.values()]
         .filter(p => !(win.max && p.price > win.max * 1.05) && !(win.min && p.price < win.min * 0.95))
         // a stated size that fits moves a piece up the pool, a clearly different one down
-        .map(p => ({ p, lex: lex(p) + (wantSize ? ({ fit: 3, off: -3 }[compareSize(wantSize, p.dims)] || 0) : 0) }))
+        .map(p => ({ p, lex: lex(p) + (wantSize ? ({ fit: 3, off: -3 }[compareSize(wantSize, p.dims || parseSize(p.full || p.title))] || 0) : 0) }))
         .sort((a, b) => b.lex - a.lex)
         .filter(({ p }) => { const base = String(p.title).split(/,\s/)[0].toLowerCase(); if (seenModel.has(base)) return false; seenModel.add(base); return true; })
         .slice(0, perShop(shop));
-      for (const { p, lex: l } of list) cands.push({ shop, lex: l, title: p.title, price: p.price, oldPrice: p.oldPrice || 0, image: p.image, image2: p.image2, link: p.link, dims: p.dims });
+      for (const { p, lex: l } of list) cands.push({ shop, lex: l, title: p.title, price: p.price, oldPrice: p.oldPrice || 0, image: p.image, image2: p.image2, link: p.link, dims: p.dims || (wantSize ? parseSize(p.full || p.title) : null) || undefined });
     }
     // Every shop gets the same share of the pool: its 1st best, then every
     // shop's 2nd best … Word matches only order a shop's own list: OTTO's

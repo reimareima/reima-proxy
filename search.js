@@ -18,6 +18,7 @@ const crypto = require('crypto');
 const dns = require('dns').promises;
 const net = require('net');
 const { model, smallImage, fetchImage, geminiCall } = require('./similar');
+const { parseSize, describe: describeSize, compare: compareSize } = require('./dims');
 
 const DAY_CAP = 1500;                     // searches per day (cost guard)
 const day = { count: 0, resetAt: 0 };
@@ -241,6 +242,7 @@ Answer only with JSON:
  "colour": "main colour in German or empty",
  "price": "typical price range for the look in euros like \\"400–900 €\\" or empty",
  "maxPrice": null or the shopper's own budget limit in euros as a number,
+ "size": {"h": null, "w": null, "d": null, "dia": null} the measurements the shopper asks for in cm (h height, w width or length, d depth, dia diameter), null where not given; a bed or rug "180x200" is {"w": 180, "d": 200},
  "minPrice": null or the shopper's own lower price limit in euros as a number (e.g. "über 2000 €", "ab 500 €", "nicht unter 1000"),
  "summary": "one short German sentence: what we are looking for, e.g. \\"Ein weißes Bouclé-Sofa mit runden Formen, bis 800 €.\\"",
  "ok": true, or false if it is not something for the home (then leave the rest empty)
@@ -251,11 +253,11 @@ function rankPrompt(q, n, withPhoto, wish) {
   return (withPhoto
     ? `Picture 1 shows the piece the shopper wants (${want}).${wish ? ` Their words: "${wish}".` : ''}
 Pictures 2 to ${n + 1} are shop photos of candidate products C1 to C${n} (title and price next to each).
-Rate how close each candidate looks to the wanted piece: overall shape and silhouette, colour, material and texture, details such as legs, arms, tufting, shade shape, pattern.
+Rate how close each candidate looks to the wanted piece${q.sizeText ? ` (it should measure ${q.sizeText}; a candidate whose stated size is clearly different is at most 4)` : ''}: overall shape and silhouette, colour, material and texture, details such as legs, arms, tufting, shade shape, pattern.
 Picture 1 is often a phone photo taken by the shopper: dark, against the light, at an angle, with a colour cast. Judge the piece itself, not the photo: ignore lighting, exposure, shadows, angle and photo quality, and compare colours as they would look in daylight. Shop photos are bright studio shots on white; that difference alone must never lower the score.`
     : `The shopper is looking for: ${q.summary || want}.${wish ? ` Their words: "${wish}".` : ''}
 Pictures 1 to ${n} are shop photos of candidate products C1 to C${n} (title and price next to each).
-Rate how well each candidate fits what they asked for: the right kind of product, colour, material, shape and style${q.maxPrice ? `, and the budget of ${q.maxPrice} €` : ''}${q.minPrice ? `, and a price of at least ${q.minPrice} €` : ''}.`) + `
+Rate how well each candidate fits what they asked for: the right kind of product, colour, material, shape and style${q.sizeText ? `, and the size: ${q.sizeText} (a candidate whose stated size is clearly different is at most 4)` : ''}${q.maxPrice ? `, and the budget of ${q.maxPrice} €` : ''}${q.minPrice ? `, and a price of at least ${q.minPrice} €` : ''}.`) + `
 10 = exactly that. 8 = very close, the shopper would happily buy it. 6 = similar look with small differences (a slightly different shade, other legs or cushions). 5 = same kind of product but a clearly different look. 3 = only the same product type. 0 = a different product or an unusable photo.
 Be strict: a different silhouette or a clearly different colour is at most 5. Lightness counts as colour: a light grey, greige or beige piece and a dark grey or anthracite one are different colours, and so are cream and brown; a smooth fabric and a bouclé or cord fabric are different materials.
 Answer only with JSON: {"scores": [{"id": "C1", "score": 0}]}`;
@@ -348,6 +350,17 @@ async function search(body, FEEDS, apiKey) {
   const minPrice = Number(q.minPrice) > 0 && !(maxPrice && Number(q.minPrice) >= maxPrice) ? Number(q.minPrice) : 0;
   q.minPrice = minPrice || null;
   const pm = String(q.price || '').replace(/\./g, '').match(/(\d+)\D+(\d+)/);
+  // Size: from the shopper's own words first, the AI's reading fills gaps
+  const wantSize = (() => {
+    const own = parseSize(text, { shopper: true }) || {};
+    const ai = q.size && typeof q.size === 'object' ? q.size : {};
+    const ok = v => (Number(v) >= 2 && Number(v) <= 600 ? Math.round(Number(v)) : null);
+    const sz = { ...own };
+    if (!sz.pair && !sz.any) for (const k of ['h', 'w', 'd', 'dia']) if (sz[k] == null && ok(ai[k])) sz[k] = ok(ai[k]);
+    for (const k of Object.keys(sz)) if (sz[k] == null) delete sz[k];
+    return Object.keys(sz).length ? sz : null;
+  })();
+  q.sizeText = describeSize(wantSize);
 
   // 2. Candidates from the feeds. The feed search knows product types and
   // colours; the describing words ("Bouclé", "geschwungen", "Messing") it
@@ -389,11 +402,12 @@ async function search(body, FEEDS, apiKey) {
       const seenModel = new Set();
       const list = [...pool.values()]
         .filter(p => !(win.max && p.price > win.max * 1.05) && !(win.min && p.price < win.min * 0.95))
-        .map(p => ({ p, lex: lex(p) }))
+        // a stated size that fits moves a piece up the pool, a clearly different one down
+        .map(p => ({ p, lex: lex(p) + (wantSize ? ({ fit: 3, off: -3 }[compareSize(wantSize, p.dims)] || 0) : 0) }))
         .sort((a, b) => b.lex - a.lex)
         .filter(({ p }) => { const base = String(p.title).split(/,\s/)[0].toLowerCase(); if (seenModel.has(base)) return false; seenModel.add(base); return true; })
         .slice(0, perShop(shop));
-      for (const { p, lex: l } of list) cands.push({ shop, lex: l, title: p.title, price: p.price, oldPrice: p.oldPrice || 0, image: p.image, image2: p.image2, link: p.link });
+      for (const { p, lex: l } of list) cands.push({ shop, lex: l, title: p.title, price: p.price, oldPrice: p.oldPrice || 0, image: p.image, image2: p.image2, link: p.link, dims: p.dims });
     }
     // Every shop gets the same share of the pool: its 1st best, then every
     // shop's 2nd best … Word matches only order a shop's own list: OTTO's
@@ -407,7 +421,7 @@ async function search(body, FEEDS, apiKey) {
   };
   const mixed = gather(q.queries.slice(0, 3), shop => PER_SHOP[shop] || 6);
 
-  const query = { title: q.title, summary: q.summary, maxPrice: q.maxPrice, minPrice: q.minPrice };
+  const query = { title: q.title, summary: q.summary, maxPrice: q.maxPrice, minPrice: q.minPrice, size: q.sizeText || undefined };
   if (!mixed.length) {
     const out = { query, source: source && { host: source.host }, limited: !!(source && source.blocked), results: [], weak: true };
     cache.set(key, out);
@@ -418,17 +432,28 @@ async function search(body, FEEDS, apiKey) {
   // Pictures are scored in small batches at the same time (faster than one
   // big call with 24 pictures; each batch gets the same instructions).
   const T = { start: now };
+  // A wanted size counts where the product states it: clearly different -> out of the
+  // good finds (at most 4), matching -> a small plus. Pieces without a stated size
+  // keep their score (the note asks to check the size at the shop).
+  const sizeAdjust = p => {
+    if (!wantSize) return p;
+    const fit = compareSize(wantSize, p.dims);
+    p.size = fit;
+    if (fit === 'off') p.score = Math.min(p.score, 4);
+    else if (fit === 'fit') p.score = Math.min(10, p.score + 1);
+    return p;
+  };
   const rankBatch = async batch => {
     try {
       const rp = [{ text: rankPrompt(q, batch.length, !!photo, text) }];
       if (photo) rp.push({ inline_data: photo });
-      batch.forEach((x, i) => rp.push({ text: `C${i + 1}: ${x.p.title}${x.p.price ? `, ${x.p.price} €` : ''}` }, { inline_data: x.img }));
+      batch.forEach((x, i) => rp.push({ text: `C${i + 1}: ${x.p.title}${x.p.price ? `, ${x.p.price} €` : ''}${wantSize && x.p.dims ? `, Maße: ${describeSize(x.p.dims)}` : ''}` }, { inline_data: x.img }));
       const out = await gemini(apiKey, rp);
       const score = new Map((out.scores || []).map(s => [String(s.id), Number(s.score) || 0]));
-      return batch.map((x, i) => ({ ...x.p, score: score.get(`C${i + 1}`) || 0 }));
+      return batch.map((x, i) => sizeAdjust({ ...x.p, score: score.get(`C${i + 1}`) || 0 }));
     } catch (err) {
       console.error('[search] rank failed:', err.message);
-      return batch.map((x, i) => ({ ...x.p, score: 5 - i * 0.01 }));
+      return batch.map((x, i) => sizeAdjust({ ...x.p, score: 5 - i * 0.01 }));
     }
   };
   const rankList = async list => {
@@ -470,17 +495,21 @@ async function search(body, FEEDS, apiKey) {
   const want = good.length + over.length;
   const list = good.concat(over.slice(0, 8), fill.slice(0, Math.max(0, 6 - want)));
   const results = list.slice(0, 16)
-    .map(p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice > p.price ? p.oldPrice : 0, image: p.image, image2: p.image2, link: p.link, score: p.score, over: p.over || undefined }));
+    .map(p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice > p.price ? p.oldPrice : 0, image: p.image, image2: p.image2, link: p.link, score: p.score, over: p.over || undefined, size: p.size || undefined }));
   const shownOver = results.some(p => p.over);
-  const note = shownOver
+  const priceNote = shownOver
     ? (good.length ? `Bis ${maxPrice} € gibt es davon nur wenig.` : `Bis ${maxPrice} € haben unsere Partnershops das gerade nicht.`)
     : '';
+  const sizeNote = wantSize ? (results.some(p => p.size !== 'fit')
+    ? `Auf die Maße geachtet (${q.sizeText}). Nicht jeder Shop nennt Maße, bitte beim Shop prüfen.`
+    : `Alle Treffer passen zu den Maßen (${q.sizeText}).`) : '';
+  const note = [priceNote, sizeNote].filter(Boolean).join(' ');
   // More to browse: good finds that did not fit, then the next pieces from
   // the feeds (not seen yet), ranked the same way, 16 at a time.
   const shownLinks = new Set(results.map(p => p.link));
   const baseSeen = new Set(seen);
   const firstLeft = good.filter(p => !shownLinks.has(p.link));
-  const pub = p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice > p.price ? p.oldPrice : 0, image: p.image, image2: p.image2, link: p.link, score: p.score });
+  const pub = p => ({ shop: p.shop, title: p.title, price: p.price, oldPrice: p.oldPrice > p.price ? p.oldPrice : 0, image: p.image, image2: p.image2, link: p.link, score: p.score, size: p.size || undefined });
   const makePager = () => {
     const token = crypto.randomBytes(9).toString('base64url');
     const mySeen = new Set(baseSeen);

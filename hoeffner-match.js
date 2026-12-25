@@ -339,6 +339,7 @@ function hoeffnerImage(u) {
 
 // ── Index ────────────────────────────────────────────────────────────
 // rows: objects with the Awin feed column names
+const { parseSize } = require('./dims');
 function buildIndex(rows) {
   const items = [];
   for (const r of rows) {
@@ -350,6 +351,7 @@ function buildIndex(rows) {
     if (!price) continue;
     const material = String(r.custom_2 || '').replace(/•/g, ' ').replace(/\s+/g, ' ').trim();
     const desc = norm(String(r.description || '').slice(0, 600));
+    const dims = parseSize(r.size_text || '') || parseSize(`${title} ${String(r.description || '').slice(0, 600)}`) || undefined;
     items.push({
       id: r.aw_product_id,
       title,
@@ -362,6 +364,7 @@ function buildIndex(rows) {
       image2: String(r.aw_image_url || '').replace('w=200&h=200', 'w=400&h=400'),
       link: r.aw_deep_link,
       delivery: r.delivery_time || '',
+      dims,
       // what we search in: title weighs most, so it's kept separate
       t: norm(title),
       x: norm(`${path} ${material} ${desc}`),
@@ -607,7 +610,7 @@ function search(index, query, limit = 4) {
     results: out.map(({ it, score, why, sure }) => ({ sure,
       id: it.id, title: it.title, price: it.price, oldPrice: it.oldPrice > it.price ? it.oldPrice : 0,
       colour: it.colour, image: it.image, image2: it.image2, link: it.link, delivery: it.delivery,
-      category: it.path.split(' > ').slice(-1)[0], score: Math.round(score), why,
+      category: it.path.split(' > ').slice(-1)[0], score: Math.round(score), why, dims: it.dims,
     })),
   };
 }

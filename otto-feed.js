@@ -14,6 +14,7 @@ const zlib = require('zlib');
 const { Readable } = require('stream');
 const { parse } = require('csv-parse');
 const { fixRow } = require('./fix-text');
+const { sizeText } = require('./dims');
 const { shapeRow, buildIndex, search } = require('./otto-match');
 
 const API_KEY = (process.env.AWIN_API_KEY || '').trim();
@@ -25,7 +26,7 @@ const COLUMNS = [
   'aw_product_id', 'aw_deep_link', 'aw_image_url', 'product_name', 'search_price',
   'product_price_old', 'colour', 'custom_5', 'ShoppingNL:material',
   'merchant_product_category_path', 'parent_product_id', 'stock_quantity', 'delivery_time',
-  'brand_name', 'average_rating',
+  'brand_name', 'average_rating', 'description',
 ];
 
 function feedUrl() {
@@ -55,6 +56,7 @@ async function load() {
       fixRow(r);
       rows++;
       const s = shapeRow(r, seen);
+      if (s) s.size_text = sizeText(r);   // only for rows we keep
       if (s) kept.push(s);
     }
     if (rows < 50000) throw new Error(`feed looks incomplete (${rows} rows)`);

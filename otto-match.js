@@ -271,6 +271,7 @@ function shapeRow(r, seen) {
     colour,
     custom_2: r['ShoppingNL:material'] || r.custom_5 || '',
     description: '',
+    size_text: r.size_text || '',
     aw_image_url: r.aw_image_url,
     aw_deep_link: r.aw_deep_link,
     delivery_time: r.delivery_time,

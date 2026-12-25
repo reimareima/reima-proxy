@@ -48,6 +48,7 @@ function shapeRow(r, seen) {
     colour: colourOf(r.colour, r.product_name),
     custom_2: r.colour || '',          // the full colour text ("Schwarz, gold") helps the scoring as material words
     description: '',
+    size_text: r.size_text || '',
     aw_image_url: r.aw_image_url,
     aw_deep_link: r.aw_deep_link,
     delivery_time: r.delivery_time,

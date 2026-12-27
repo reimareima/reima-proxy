@@ -358,7 +358,15 @@ app.post('/search', async (req, res) => {
   if (!checkRateLimit(req, res)) return;
   if (!GEMINI_KEY) return res.status(500).json({ error: 'GEMINI_API_KEY missing' });
   try {
+    // QA branch only: compare models on the same feeds
+    const QA_OK = new Set(['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
+    const qa = String(req.headers['x-qa-model'] || '');
+    const sim = require('./similar');
+    sim.setModel(QA_OK.has(qa) ? qa : '');
+    Object.assign(sim.USAGE, { calls: 0, in: 0, out: 0, think: 0 });
+    const t0 = Date.now();
     const out = await search(req.body, FEEDS, GEMINI_KEY);
+    out.qa = { model: await sim.model(GEMINI_KEY), ms: Date.now() - t0, ...sim.USAGE };
     if (out.error) return res.status(out.error === 'busy' ? 429 : 400).json(out);
     res.set('Cache-Control', 'no-store');
     res.json(out);
@@ -440,6 +448,7 @@ app.post('/gemini', async (req, res) => {
     'gemini-3.5-flash',
     'gemini-nano-banana-2.1',
     'gemini-3-pro-image',
+    'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash', 'gemini-3.1-flash-lite-image',
   ]);
   if (!ALLOWED_MODELS.has(model)) {
     return res.status(400).json({ error: `Model not allowed: ${model}` });

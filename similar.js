@@ -15,7 +15,12 @@ const crypto = require('crypto');
 
 // The newest plain "flash" model Google offers (models retire), unless set
 let MODEL = (process.env.SIMILAR_MODEL || '').trim();
+// QA branch only: a model per request, and the tokens it used
+let OVERRIDE = '';
+function setModel(m) { OVERRIDE = m || ''; }
+const USAGE = { calls: 0, in: 0, out: 0, think: 0 };
 async function model(apiKey) {
+  if (OVERRIDE) return OVERRIDE;
   if (MODEL) return MODEL;
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${encodeURIComponent(apiKey)}`);
   const names = ((await r.json()).models || [])
@@ -101,6 +106,7 @@ async function geminiCall(apiKey, parts) {
   if (!res.ok) throw new Error(`Gemini ${res.status} ${(await res.text()).slice(0, 80)}`);
   const data = await res.json();
   const u = data.usageMetadata || {};
+  USAGE.calls++; USAGE.in += u.promptTokenCount || 0; USAGE.out += u.candidatesTokenCount || 0; USAGE.think += u.thoughtsTokenCount || 0;
   if (process.env.GEMINI_TIMING !== '0') console.log(`[gemini] ${m} ${((Date.now() - t0) / 1000).toFixed(1)}s in ${u.promptTokenCount || 0} out ${u.candidatesTokenCount || 0} think ${u.thoughtsTokenCount || 0}`);
   return data;
 }
@@ -215,4 +221,4 @@ async function similar(body, FEEDS, apiKey) {
   return { results, used_today: day.count, model: MODEL };
 }
 
-module.exports = { similar, model, smallImage, fetchImage, geminiCall };
+module.exports = { similar, model, smallImage, fetchImage, geminiCall, setModel, USAGE };

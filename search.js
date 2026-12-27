@@ -307,7 +307,7 @@ async function search(body, FEEDS, apiKey) {
   if (!text && !urlIn && !b64) return { error: 'empty' };
 
   const key = crypto.createHash('sha1').update(`${text.toLowerCase()}|${urlIn}|${b64.length ? crypto.createHash('sha1').update(b64).digest('hex') : ''}`).digest('hex');
-  if (cache.has(key)) return withPager(cache.get(key));
+  if (false && cache.has(key)) return withPager(cache.get(key));   // QA branch: never from the cache
 
   const now = Date.now();
   if (day.resetAt <= now) { day.count = 0; day.resetAt = now + 24 * 3600_000; }

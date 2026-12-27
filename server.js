@@ -14,7 +14,7 @@ const casamoro = require('./casamoro-feed');
 const otto = require('./otto-feed');
 const lampenwelt = require('./lampenwelt-feed');
 const ikea = require('./ikea-feed');
-const { similar } = require('./similar');
+const { similar, withModel } = require('./similar');
 const { search, startDemos, getDemos } = require('./search');
 // Product feeds by shop key (the frontend's SHOPS keys)
 const FEEDS = { hoeffner, teppichde: teppich, rugvista, casamoro, otto, lampenwelt, ikea };
@@ -358,7 +358,9 @@ app.post('/search', async (req, res) => {
   if (!checkRateLimit(req, res)) return;
   if (!GEMINI_KEY) return res.status(500).json({ error: 'GEMINI_API_KEY missing' });
   try {
-    const out = await search(req.body, FEEDS, GEMINI_KEY);
+    // a photo, a product link or "more like this" needs the photo model, plain words the cheaper one
+    const b = req.body || {}, kind = (b.image || b.like || b.url) ? 'image' : 'text';
+    const out = await withModel(kind, () => search(req.body, FEEDS, GEMINI_KEY));
     if (out.error) return res.status(out.error === 'busy' ? 429 : 400).json(out);
     res.set('Cache-Control', 'no-store');
     res.json(out);
@@ -438,6 +440,7 @@ app.post('/gemini', async (req, res) => {
     'gemini-2.5-pro',
     'gemini-3.8-flash',
     'gemini-3.5-flash',
+    'gemini-3.6-flash',
     'gemini-nano-banana-2.1',
     'gemini-3-pro-image',
   ]);

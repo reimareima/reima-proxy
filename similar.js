@@ -13,19 +13,20 @@
 
 const crypto = require('crypto');
 
-// The newest plain "flash" model Google offers (models retire), unless set
-let MODEL = (process.env.SIMILAR_MODEL || '').trim();
-async function model(apiKey) {
-  if (MODEL) return MODEL;
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${encodeURIComponent(apiKey)}`);
-  const names = ((await r.json()).models || [])
-    .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
-    .map(m => m.name.replace(/^models\//, ''))
-    .filter(n => /^gemini-\d+(\.\d+)?-flash(-latest)?$/.test(n));
-  names.sort((a, b) => parseFloat(b.split('-')[1]) - parseFloat(a.split('-')[1]));
-  MODEL = names[0] || 'gemini-flash-latest';
-  console.log('[similar] model:', MODEL, 'of', names.join(', '));
-  return MODEL;
+// Which Gemini model, chosen per request (tested side by side on 27.12.2026):
+// - text-only searches: Flash-Lite. Same results as Flash, a third of the cost, twice as fast.
+// - anything with a photo (photo search, "Raum gestalten", similar pieces): Flash.
+//   Flash-Lite matched photos clearly worse; 3.6 Flash is as good as 3.8 and faster.
+// Both can be changed on Railway without code: SEARCH_MODEL_TEXT, SEARCH_MODEL_IMAGE.
+const { AsyncLocalStorage } = require('async_hooks');
+const PICK = new AsyncLocalStorage();
+const TEXT_MODEL = (process.env.SEARCH_MODEL_TEXT || 'gemini-3.5-flash-lite').trim();
+const IMAGE_MODEL = (process.env.SEARCH_MODEL_IMAGE || process.env.SIMILAR_MODEL || 'gemini-3.6-flash').trim();
+console.log('[models] text:', TEXT_MODEL, '· photo:', IMAGE_MODEL);
+function withModel(kind, fn) { return PICK.run({ model: kind === 'text' ? TEXT_MODEL : IMAGE_MODEL }, fn); }
+async function model() {
+  const st = PICK.getStore();
+  return (st && st.model) || IMAGE_MODEL;
 }
 const MIN_SCORE = 8;
 const IDEA_SCORE = 6;          // 6 = same kind of product, different look            // 8 = a shopper would accept it as that piece
@@ -55,7 +56,7 @@ function thinking(modelName, level = 'MINIMAL') {
   return /gemini-[3-9]/.test(String(modelName)) ? { thinkingLevel: level } : { thinkingBudget: 0 };
 }
 async function geminiCall(apiKey, parts) {
-  const m = await model(apiKey);
+  const m = await model();
   // Google sometimes answers one call in 15-25 s instead of 2 s. If a call
   // takes longer than 6 s, the same call is sent once more and the faster
   // answer wins (the slow one is cancelled). Costs one extra call rarely.
@@ -92,12 +93,16 @@ async function geminiCall(apiKey, parts) {
     }),
   });
   const t0 = Date.now();
+  // the cheaper model refused (not available, wrong setting): the same call with the photo model
+  const fallback = async why => { console.log(`[gemini] ${m} failed (${why}), using ${IMAGE_MODEL}`); return PICK.run({ model: IMAGE_MODEL }, () => geminiCall(apiKey, parts)); };
   let res = await call(thinking(m));
   if (res.status === 400) {
     const t = await res.text();
     if (/thinking/i.test(t)) res = await call(thinking(m, 'LOW'));
+    else if (m !== IMAGE_MODEL) return fallback('400');
     else throw new Error(`Gemini 400 ${t.slice(0, 80)}`);
   }
+  if (!res.ok && m !== IMAGE_MODEL && res.status !== 429) return fallback(String(res.status));
   if (!res.ok) throw new Error(`Gemini ${res.status} ${(await res.text()).slice(0, 80)}`);
   const data = await res.json();
   const u = data.usageMetadata || {};
@@ -215,4 +220,4 @@ async function similar(body, FEEDS, apiKey) {
   return { results, used_today: day.count, model: MODEL };
 }
 
-module.exports = { similar, model, smallImage, fetchImage, geminiCall };
+module.exports = { similar, model, withModel, smallImage, fetchImage, geminiCall };

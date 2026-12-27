@@ -23,7 +23,7 @@ const PICK = new AsyncLocalStorage();
 const TEXT_MODEL = (process.env.SEARCH_MODEL_TEXT || 'gemini-3.5-flash-lite').trim();
 const IMAGE_MODEL = (process.env.SEARCH_MODEL_IMAGE || process.env.SIMILAR_MODEL || 'gemini-3.6-flash').trim();
 console.log('[models] text:', TEXT_MODEL, '· photo:', IMAGE_MODEL);
-function withModel(kind, fn, store = {}) { store.model = kind === 'text' ? TEXT_MODEL : IMAGE_MODEL; store.used = []; return PICK.run(store, fn); }
+function withModel(kind, fn, store = {}) { store.model = store.force || (kind === 'text' ? TEXT_MODEL : IMAGE_MODEL); store.used = []; return PICK.run(store, fn); }
 async function model() {
   const st = PICK.getStore();
   return (st && st.model) || IMAGE_MODEL;

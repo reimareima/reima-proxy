@@ -360,7 +360,9 @@ app.post('/search', async (req, res) => {
   try {
     // a photo, a product link or "more like this" needs the photo model, plain words the cheaper one
     const b = req.body || {}, kind = (b.image || b.like || b.url) ? 'image' : 'text';
-    const used = {};
+    // QA branch only: force one model for the whole search
+    const QA_OK = new Set(['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']);
+    const used = { force: QA_OK.has(String(req.headers['x-qa-model'] || '')) ? String(req.headers['x-qa-model']) : '' };
     const out = await withModel(kind, () => search(req.body, FEEDS, GEMINI_KEY), used);
     if (used.used && used.used.length) res.set('X-Model', [...new Set(used.used)].join(','));
     if (out.error) return res.status(out.error === 'busy' ? 429 : 400).json(out);
@@ -476,8 +478,9 @@ casamoro.load();
 // OTTO last: the biggest download, the others are ready before it
 setTimeout(() => otto.load(), 30_000);
 setTimeout(() => lampenwelt.load(), 60_000);
-setTimeout(() => ikea.load(), 90_000);
-if (GEMINI_KEY) startDemos(FEEDS, GEMINI_KEY, () => otto.status().ready && hoeffner.status().ready);
+// QA branch: no IKEA download (TradeDoubler limits), the same for every model
+// setTimeout(() => ikea.load(), 90_000);
+if (false && GEMINI_KEY) startDemos(FEEDS, GEMINI_KEY, () => otto.status().ready && hoeffner.status().ready);
 
 app.listen(PORT, () => {
   console.log(`✅ Reima proxy listening on http://localhost:${PORT}`);

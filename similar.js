@@ -218,7 +218,7 @@ async function similar(body, FEEDS, apiKey) {
       return { checked: false, error: String(err.message).slice(0, 120), matches: [] };
     }
   }));
-  return { results, used_today: day.count, model: MODEL };
+  return { results, used_today: day.count, model: await model() };
 }
 
 module.exports = { similar, model, withModel, smallImage, fetchImage, geminiCall };

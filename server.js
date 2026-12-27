@@ -341,7 +341,7 @@ app.post('/similar', async (req, res) => {
   if (!checkRateLimit(req, res)) return;
   if (!GEMINI_KEY) return res.status(500).json({ error: 'GEMINI_API_KEY missing' });
   try {
-    const out = await similar(req.body, FEEDS, GEMINI_KEY);
+    const out = await withModel('image', () => similar(req.body, FEEDS, GEMINI_KEY));
     if (out.error) return res.status(400).json(out);
     res.set('Cache-Control', 'no-store');
     res.json(out);

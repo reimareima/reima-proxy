@@ -360,7 +360,9 @@ app.post('/search', async (req, res) => {
   try {
     // a photo, a product link or "more like this" needs the photo model, plain words the cheaper one
     const b = req.body || {}, kind = (b.image || b.like || b.url) ? 'image' : 'text';
-    const out = await withModel(kind, () => search(req.body, FEEDS, GEMINI_KEY));
+    const used = {};
+    const out = await withModel(kind, () => search(req.body, FEEDS, GEMINI_KEY), used);
+    if (used.used && used.used.length) res.set('X-Model', [...new Set(used.used)].join(','));
     if (out.error) return res.status(out.error === 'busy' ? 429 : 400).json(out);
     res.set('Cache-Control', 'no-store');
     res.json(out);

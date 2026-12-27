@@ -23,7 +23,7 @@ const PICK = new AsyncLocalStorage();
 const TEXT_MODEL = (process.env.SEARCH_MODEL_TEXT || 'gemini-3.5-flash-lite').trim();
 const IMAGE_MODEL = (process.env.SEARCH_MODEL_IMAGE || process.env.SIMILAR_MODEL || 'gemini-3.6-flash').trim();
 console.log('[models] text:', TEXT_MODEL, '· photo:', IMAGE_MODEL);
-function withModel(kind, fn) { return PICK.run({ model: kind === 'text' ? TEXT_MODEL : IMAGE_MODEL }, fn); }
+function withModel(kind, fn, store = {}) { store.model = kind === 'text' ? TEXT_MODEL : IMAGE_MODEL; store.used = []; return PICK.run(store, fn); }
 async function model() {
   const st = PICK.getStore();
   return (st && st.model) || IMAGE_MODEL;
@@ -57,6 +57,7 @@ function thinking(modelName, level = 'MINIMAL') {
 }
 async function geminiCall(apiKey, parts) {
   const m = await model();
+  const st = PICK.getStore(); if (st && st.used) st.used.push(m);
   // Google sometimes answers one call in 15-25 s instead of 2 s. If a call
   // takes longer than 6 s, the same call is sent once more and the faster
   // answer wins (the slow one is cancelled). Costs one extra call rarely.
@@ -94,7 +95,7 @@ async function geminiCall(apiKey, parts) {
   });
   const t0 = Date.now();
   // the cheaper model refused (not available, wrong setting): the same call with the photo model
-  const fallback = async why => { console.log(`[gemini] ${m} failed (${why}), using ${IMAGE_MODEL}`); return PICK.run({ model: IMAGE_MODEL }, () => geminiCall(apiKey, parts)); };
+  const fallback = async why => { console.log(`[gemini] ${m} failed (${why}), using ${IMAGE_MODEL}`); const st2 = PICK.getStore(); return PICK.run({ ...(st2 || {}), model: IMAGE_MODEL, used: (st2 && st2.used) || [] }, () => geminiCall(apiKey, parts)); };
   let res = await call(thinking(m));
   if (res.status === 400) {
     const t = await res.text();
